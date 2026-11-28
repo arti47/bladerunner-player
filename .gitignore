@@ -25,3 +25,6 @@ scratchpad/
 # this repo holds extracted numbers and paraphrased effect text only.
 *_rpg_rules.md
 *_rpg_solo_mode.md
+# play-bots
+bots/reports/
+bots/.drive/
