@@ -108,6 +108,7 @@ function updateNav(active) {
       "aria-current": on ? "page" : null,
       "aria-label": t.label,
       "aria-haspopup": t.menu ? "dialog" : null,
+      "data-bot": "nav", "data-bot-to": t.label.toLowerCase(),
     }, el("span", { class: "nav__icon" }, icon(t.icon)), el("span", { class: "nav__label" }, t.label));
     nav.append(btn);
   }

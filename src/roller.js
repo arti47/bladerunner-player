@@ -185,7 +185,7 @@ function applyPushRisk(ch, attrKey, banes) {
 export function dieNode(d) {
   const state = d.bane ? " die--bane" : d.succ === 2 ? " die--crit" : d.succ === 1 ? " die--succ" : "";
   const what = d.bane ? "a 1" : d.succ === 2 ? "two successes" : d.succ === 1 ? "a success" : "no success";
-  return el("span", { class: `die die--d${d.size}${state}`, role: "img", "aria-label": `d${d.size} rolled ${d.face}, ${what}`, dataset: { face: String(d.face) } },
+  return el("span", { class: `die die--d${d.size}${state}`, role: "img", "aria-label": `d${d.size} rolled ${d.face}, ${what}`, dataset: { face: String(d.face), bot: "die", botSize: String(d.size), botFace: String(d.face) } },
     el("span", { class: "die__face", "aria-hidden": "true" }, d.face),
     el("span", { class: "die__size", "aria-hidden": "true" }, `d${d.size}`));
 }
@@ -241,7 +241,7 @@ function outcomeLine(succ, banes, pushed = false) {
   const ok = succ >= 1, crit = succ >= 2;
   announce(`${ok ? (crit ? "Critical success" : "Success") : "Failure"}, ${succ} success${succ === 1 ? "" : "es"}.`);
   // data-count feeds the big numeral (CSS ::before) so the spoken/visible text is unchanged.
-  return el("div", { class: "roll-outcome" + (crit ? " roll-outcome--crit" : ok ? " roll-outcome--succ" : " roll-outcome--fail"), dataset: { count: String(succ) } },
+  return el("div", { class: "roll-outcome" + (crit ? " roll-outcome--crit" : ok ? " roll-outcome--succ" : " roll-outcome--fail"), dataset: { count: String(succ), bot: "roll-outcome", botSucc: String(succ), botBanes: String(banes), botPushed: pushed ? "1" : "0" } },
     el("span", { class: "roll-outcome__main " + (ok ? "is-succ" : "is-fail") + (crit ? " is-crit" : "") }, ok ? (crit ? "Critical success" : "Success") : "Failure"),
     el("span", { class: "muted" }, `${succ} success${succ === 1 ? "" : "es"}${pushed && banes ? ` · ${banes} bane${banes === 1 ? "" : "s"}` : ""}`));
 }
@@ -303,11 +303,13 @@ export function openSkillRoll(ch, skillKey, onDone, { maneuver = null, quick = f
         const succ = sumSucc(st.dice), banes = sumBane(st.dice);
         b.append(rollSummary(sk.name, st.dice, st.net || 0));
         b.append(diceRow(st.dice));
-        b.append(outcomeLine(succ, banes, st.pushed));
+        const oc = outcomeLine(succ, banes, st.pushed);
+        Object.assign(oc.dataset, { botSkill: skillKey, botAttr: attrKey, botNet: String(st.net || 0), botAttrLevel: String(attrLevel()), botSkillLevel: String(ch.skills[skillKey]) });
+        b.append(oc);
         b.append(nextSteps(ch, sk, succ, (node) => b.insertBefore(node, b.lastChild)));
         if (st.note) b.append(el("div", { class: "roll-risk" }, st.note));
         const actions = el("div", { class: "modal__actions" });
-        if (!st.pushed && pushable(st.dice) && !stressBlocksPush(ch)) actions.append(el("button", { class: "btn btn--roll", onClick: () => {
+        if (!st.pushed && pushable(st.dice) && !stressBlocksPush(ch)) actions.append(el("button", { class: "btn btn--roll", "data-bot": "roll-push", onClick: () => {
           st.dice = pushPool(st.dice); st.pushed = true;
           const nb = sumBane(st.dice), ns = sumSucc(st.dice);
           const risk = applyPushRisk(ch, attrKey, nb);
@@ -316,7 +318,7 @@ export function openSkillRoll(ch, skillKey, onDone, { maneuver = null, quick = f
           logRoll({ label: `${sk.name} (push)`, text: outcomeSummary(ns, nb, true), charId: ch.id, charName: ch.name, source: "sheet" });
           st.note = msg; paint();
         } }, `↻ Push the roll — ${pushCost(ch, attrKey)}`));
-        actions.append(el("button", { class: "btn btn--primary", onClick: () => close() }, "Done"));
+        actions.append(el("button", { class: "btn btn--primary", "data-bot": "roll-done", onClick: () => close() }, "Done"));
         b.append(actions);
       };
       if (quick && !isManeuver) rollNow(auto()); else paint();
@@ -659,7 +661,7 @@ export function openAttackRoll(ch, weapon, onDone) {
         if (succ >= 1) b.append(damageBlock(ch, weapon, succ));
         if (st.note) b.append(el("div", { class: "roll-risk" }, st.note));
         const actions = el("div", { class: "modal__actions" });
-        if (!st.pushed && pushable(st.dice) && !stressBlocksPush(ch)) actions.append(el("button", { class: "btn btn--roll", onClick: () => {
+        if (!st.pushed && pushable(st.dice) && !stressBlocksPush(ch)) actions.append(el("button", { class: "btn btn--roll", "data-bot": "roll-push", onClick: () => {
           st.dice = pushPool(st.dice); st.pushed = true;
           const risk = applyPushRisk(ch, sk.attr, sumBane(st.dice));
           st.note = risk ? `Push: ${risk.banes} ${risk.stress ? "stress" : "damage"} taken.` : "Push: no banes.";

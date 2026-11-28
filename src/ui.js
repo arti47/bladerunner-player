@@ -55,7 +55,7 @@ export function announce(text) {
 export function modal({ title = "", render, dismissable = true, onClose, sheet = false, search = false } = {}) {
   const prevFocus = document.activeElement;
   const overlay = el("div", { class: "modal-overlay" + (sheet ? " modal-overlay--sheet" : "") });
-  const dialog = el("div", { class: "modal" + (sheet ? " modal--sheet" : ""), role: "dialog", "aria-modal": "true", "aria-label": title || "Dialog" });
+  const dialog = el("div", { class: "modal" + (sheet ? " modal--sheet" : ""), role: "dialog", "aria-modal": "true", "aria-label": title || "Dialog", "data-bot": "dialog", "data-bot-title": title || null });
   const header = title ? el("div", { class: "modal__header" }, el("h2", { class: "modal__title" }, title)) : null;
   const body = el("div", { class: "modal__body" });
   if (header) dialog.append(header);
@@ -129,8 +129,8 @@ export function confirmModal(message, { title = "Confirm", okLabel = "OK", cance
       render(body, close) {
         body.append(el("p", { class: "modal__text" }, message));
         body.append(el("div", { class: "modal__actions" },
-          el("button", { class: "btn btn--ghost", onClick: () => { settled = true; resolve(false); close(); } }, cancelLabel),
-          el("button", { class: `btn ${danger ? "btn--danger" : "btn--primary"}`, onClick: () => { settled = true; resolve(true); close(); } }, okLabel),
+          el("button", { class: "btn btn--ghost", "data-bot": "dialog-cancel", onClick: () => { settled = true; resolve(false); close(); } }, cancelLabel),
+          el("button", { "data-bot": "dialog-ok", class: `btn ${danger ? "btn--danger" : "btn--primary"}`, onClick: () => { settled = true; resolve(true); close(); } }, okLabel),
         ));
       },
       onClose: () => { if (!settled) resolve(false); },
@@ -146,12 +146,12 @@ export function promptModal(message, { title = "Input", value = "", okLabel = "O
       title,
       render(body, close) {
         body.append(el("label", { class: "modal__text", for: "prompt-input" }, message));
-        input = el("input", { id: "prompt-input", class: "input", type: "text", value, placeholder });
+        input = el("input", { "data-bot": "prompt-input", id: "prompt-input", class: "input", type: "text", value, placeholder });
         input.addEventListener("keydown", (e) => { if (e.key === "Enter") { settled = true; resolve(input.value); close(); } });
         body.append(input);
         body.append(el("div", { class: "modal__actions" },
-          el("button", { class: "btn btn--ghost", onClick: () => { settled = true; resolve(null); close(); } }, "Cancel"),
-          el("button", { class: "btn btn--primary", onClick: () => { settled = true; resolve(input.value); close(); } }, okLabel),
+          el("button", { class: "btn btn--ghost", "data-bot": "dialog-cancel", onClick: () => { settled = true; resolve(null); close(); } }, "Cancel"),
+          el("button", { class: "btn btn--primary", "data-bot": "dialog-ok", onClick: () => { settled = true; resolve(input.value); close(); } }, okLabel),
         ));
       },
       onClose: () => { if (!settled) resolve(null); },

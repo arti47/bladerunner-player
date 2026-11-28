@@ -65,7 +65,7 @@ function coldOpen(chars) {
     el("div", { class: "cold__copy" },
       el("p", { class: "cold__kicker" }, "LAPD · Rep-Detect"),
       el("p", { class: "cold__line" }, ...typeText(chars.length ? "Your detectives are on file." : "Dispatch has a case for you.", { step: 45 })),
-      el("button", { class: "btn btn--primary cold__go", onClick: justPlay }, "▶ Just start playing"),
+      el("button", { class: "btn btn--primary cold__go", "data-bot": "just-play", onClick: justPlay }, "▶ Just start playing"),
       chars.length ? el("button", { class: "btn btn--ghost btn--sm", onClick: () => navigate("characters") }, "Choose a detective") : null,
       el("details", { class: "cold__manual" },
         el("summary", {}, "I'd rather set it up myself"),
@@ -136,6 +136,7 @@ function detectiveList() {
       ? el("img", { class: "char-row__face", src: ch.identity.portraitUrl, alt: "" })
       : portraitPlaceholder(ch.name, "char-row__face", ch.archetype);
     list.append(el("button", { class: "list__row char-row" + (ch.id === activeId ? " char-row--active" : ""), "aria-current": ch.id === activeId ? "true" : null,
+      "data-bot": "detective", "data-bot-name": ch.name, "data-bot-active": ch.id === activeId ? 1 : 0, "data-bot-dead": ch.state?.dead ? 1 : 0,
       onClick: () => { Store.setActiveId(ch.id); navigate("sheet"); } },
       face,
       el("span", { class: "char-row__body" },
@@ -144,7 +145,7 @@ function detectiveList() {
         el("span", { class: "list__sub muted char-row__kind" }, natureMark(ch.nature), emblem(ch.archetype), `${titleCase(ch.nature)} · ${archLabel(ch.archetype)}${ch.state?.dead ? " · deceased" : ""}`),
         ch.state && !ch.state.dead ? vitalsPips(ch) : null)));
   }
-  return el("div", {}, el("button", { class: "btn btn--primary", onClick: () => navigate("wizard") }, "＋ New Blade Runner"), list);
+  return el("div", {}, el("button", { class: "btn btn--primary", "data-bot": "new-detective", onClick: () => navigate("wizard") }, "＋ New Blade Runner"), list);
 }
 // Closed cases as a stack of folders, each stamped with how it ended.
 function caseFileList() {

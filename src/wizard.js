@@ -103,7 +103,7 @@ function paint(mount) {
     el("button", { class: "btn btn--ghost", onClick: () => back(mount) }, draft.step === 0 ? "Cancel" : "‹ Back"),
     draft.step < STEPS.length - 1
       ? el("button", { class: "btn btn--primary", disabled: !canNext || null, onClick: () => next(mount) }, "Next ›")
-      : el("button", { class: "btn btn--primary", onClick: () => finish() }, "Create Blade Runner"));
+      : el("button", { class: "btn btn--primary", "data-bot": "wizard-create", onClick: () => finish() }, "Create Blade Runner"));
   wrap.append(nav);
   // A locked Next says why, right under it.
   const why = el("p", { class: "wiz__why muted", "aria-live": "polite" }, canNext ? "" : whyNot(step));
@@ -259,7 +259,7 @@ function stepNature(body, rerender) {
   body.append(el("div", { class: "deal quickbuild" },
     dealArt(),
     el("div", { class: "deal__title" }, "Deal me a detective"),
-    el("button", { class: "btn btn--primary deal__go", onClick: () => { quickBuild(); showToast("Dealt. Re-deal any card, then press Create Blade Runner."); rerender(); } }, "⚄ Roll me a whole Blade Runner")));
+    el("button", { class: "btn btn--primary deal__go", "data-bot": "wizard-deal", onClick: () => { quickBuild(); showToast("Dealt. Re-deal any card, then press Create Blade Runner."); rerender(); } }, "⚄ Roll me a whole Blade Runner")));
   body.append(el("div", { class: "deal__or" }, el("span", {}, "or build one yourself")));
   for (const key of ["human", "replicant"]) {
     const n = D.NATURES[key];

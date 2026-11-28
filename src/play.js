@@ -90,13 +90,18 @@ export function renderPlayPanel(root, ctx) {
   // A picture, a title, a line or two, and big choices (radical redesign): the
   // screen is the scene. title: where you are. prose: what just happened.
   // choices: what you can do. art: the picture above the card.
-  function ask({ eyebrow, title, prose, choices, footer, art, tip, typewriter, dice, write }) {
+  function ask({ eyebrow, title, prose, choices, footer, art, tip, typewriter, dice, write, bot }) {
     root.append(bar());
     if (art) root.append(el("figure", { class: "vn__art" }, ...[].concat(art)));
     const h = sectionTitle(title);
     h.classList.add("vn__title");
     if (typewriter) { h.classList.add("vn__title--type"); h.replaceChildren(...typeText(title)); }
     const c = el("div", { class: "card play-card vn__card" }, el("div", { class: "card__head vn__head" }, h));
+    // Play-bot tags (data-bot*, invisible): the stage and what the referee needs to read.
+    c.dataset.bot = "play-card";
+    c.dataset.botStage = p.stage || "plan";
+    c.dataset.botTitle = title;
+    for (const [k, v] of Object.entries(bot || {})) if (v != null) c.dataset["bot" + k[0].toUpperCase() + k.slice(1)] = String(v);
     if (eyebrow) c.prepend(el("div", { class: "roll-eyebrow step-eyebrow vn__eyebrow" }, eyebrow));
     // Where you are in the case, as a file reference.
     // A crumb the eyebrow already says ("Shift 3", the place) is not repeated.
@@ -120,9 +125,12 @@ export function renderPlayPanel(root, ctx) {
     // small "other options" after them on a quieter row.
     const row = el("div", { class: "play__choices" });
     const minor = el("div", { class: "play__minor" });
-    choices.filter(Boolean).forEach(([label, fn, variant, place], i) => {
+    choices.filter(Boolean).forEach(([label, fn, variant, place, act], i) => {
       const small = /\b(sm|ghost)\b/.test(variant || "");
       const b = btn(label, fn, small ? variant : (variant || "dest"));
+      b.dataset.bot = "play-choice";
+      if (act) b.dataset.botAct = act;
+      if (place) b.dataset.botPlace = place;
       b.classList.add(small ? "vn-chip" : "vn-tile");
       if (place) b.prepend(placeArt(place));   // round 4: what kind of place it is
       if (i < 9) b.prepend(el("span", { class: "play__num", "aria-hidden": "true" }, String(i + 1)));
@@ -139,13 +147,17 @@ export function renderPlayPanel(root, ctx) {
   function bar() {
     const pill = (cls, ...kids) => el("span", { class: `vn__pill ${cls}` }, ...kids);
     const meter = (v, max, tone) => el("span", { class: `vn__meter vn__meter--${tone}`, style: `--v:${max ? Math.max(0, v) / max : 0}` });
-    return el("div", { class: "vn__bar", role: "group", "aria-label": "Status" },
+    return el("div", { class: "vn__bar", role: "group", "aria-label": "Status", "data-bot": "play-status",
+      "data-bot-name": ch?.name, "data-bot-health": ch?.state.health, "data-bot-hmax": ch ? maxHealth(ch) : null,
+      "data-bot-resolve": ch?.state.resolve, "data-bot-rmax": ch ? maxResolve(ch) : null, "data-bot-pp": ch?.state.promotionPoints,
+      "data-bot-nature": ch?.nature, "data-bot-shift": st.caseOpen ? st.shiftNo || 1 : null, "data-bot-timer": st.caseOpen ? st.timerDie : null,
+      "data-bot-case": st.caseOpen?.no },
       ch ? el("button", { class: "vn__who", type: "button", title: "Open your sheet", onClick: () => navigate("sheet") }, ch.name) : null,
       ch ? pill("vn__pill--health", "♥", meter(ch.state.health, maxHealth(ch), "health"), `${ch.state.health}/${maxHealth(ch)}`) : null,
       ch ? pill("vn__pill--resolve", "◈", meter(ch.state.resolve, maxResolve(ch), "resolve"), `${ch.state.resolve}/${maxResolve(ch)}`) : null,
       st.caseOpen ? pill("vn__pill--shift", shiftClock(st.shiftNo || 1, D.SHIFTS_PER_DAY, "sclock--xs"), `S${st.shiftNo || 1}`) : null,
       st.caseOpen ? pill("vn__pill--timer", "⏱", st.timerDie) : null,
-      st.caseOpen ? el("button", { class: "vn__kit vn__book", type: "button", "aria-label": `Notebook — ${notebookCount()} entries in this case`, onClick: openNotebook },
+      st.caseOpen ? el("button", { class: "vn__kit vn__book", type: "button", "data-bot": "play-notebook", "aria-label": `Notebook — ${notebookCount()} entries in this case`, onClick: openNotebook },
         el("span", { class: "vn__kit-icon", "aria-hidden": "true" }, "✍"), el("span", { class: "vn__book-text" }, "Notebook"),
         notebookCount() ? el("span", { class: "vn__count", "aria-hidden": "true" }, String(notebookCount())) : null) : null,
       el("button", { class: "vn__kit", type: "button", "aria-label": "Kit — every Solo tool and table", onClick: openKit },
@@ -163,7 +175,7 @@ export function renderPlayPanel(root, ctx) {
   // Your words are part of the find: what you write on a card is kept with the
   // clue or the person (notes, Case Board box, notebook) and read back to you.
   function writeBox({ label, placeholder = "" }) {
-    const ta = el("textarea", { id: "play-write", class: "input play__write-input", rows: "2", placeholder });
+    const ta = el("textarea", { id: "play-write", class: "input play__write-input", rows: "2", placeholder, "data-bot": "play-write" });
     ta.value = p.draft || "";
     ta.addEventListener("input", () => { p.draft = ta.value; save(); });
     return el("div", { class: "play__write" }, el("label", { class: "play__write-label", for: "play-write" }, "✎ ", label), ta);
@@ -229,7 +241,7 @@ export function renderPlayPanel(root, ctx) {
       title: "You need a detective",
       art: bigScene("cold", "start"),
       prose: ["One press deals you a complete Blade Runner."],
-      choices: [["⚄ Roll me a detective", () => navigate("wizard")]],
+      choices: [["⚄ Roll me a detective", () => navigate("wizard"), null, null, "make-detective"]],
       footer: "Then the case starts here — one question at a time.",
     });
     return;
@@ -242,8 +254,8 @@ export function renderPlayPanel(root, ctx) {
       title: `${ch.name} is dead`,
       art: bigScene("dead", ch.name),
       prose: ["No more rolls, Shifts or cases on this sheet. Your case files stay."],
-      choices: [["⚄ Roll me a new detective", () => navigate("wizard")],
-        ["Look at the old sheet", () => navigate("sheet"), "sm ghost"]],
+      choices: [["⚄ Roll me a new detective", () => navigate("wizard"), null, null, "new-detective"],
+        ["Look at the old sheet", () => navigate("sheet"), "sm ghost", null, "old-sheet"]],
     });
     return;
   }
@@ -258,7 +270,7 @@ export function renderPlayPanel(root, ctx) {
       title: `${ch.name}, you have no case`,
       art: bigScene("dispatch", ch.name),
       prose: ["Dispatch has one waiting."],
-      choices: [["▶ Get me a case", startCase]],
+      choices: [["▶ Get me a case", startCase, null, null, "get-case"]],
       footer: "One question at a time. No rulebook needed.",
       tip: hint("first-case", "Take a case and the app asks you one question at a time. You never need the rulebook.", "first"),
     });
@@ -288,10 +300,10 @@ export function renderPlayPanel(root, ctx) {
             ? "Follow what you turned up, or try a different corner of the case."
             : "Pick somewhere to start."],
       choices: [
-        ...opts.map((o) => [`📍 ${o}`, () => goTo(o), "dest", o]),
-        ["✎ Somewhere else", askPlace, "sm ghost"],
-        ["✦ Give me an idea", () => idea("locations"), "sm ghost"],
-        ["🎲 Different options", () => set({ options: null }), "sm ghost"],
+        ...opts.map((o) => [`📍 ${o}`, () => goTo(o), "dest", o, "go"]),
+        ["✎ Somewhere else", askPlace, "sm ghost", null, "go-elsewhere"],
+        ["✦ Give me an idea", () => idea("locations"), "sm ghost", null, "idea"],
+        ["🎲 Different options", () => set({ options: null }), "sm ghost", null, "reroll-places"],
       ],
     });
   }
@@ -308,7 +320,8 @@ export function renderPlayPanel(root, ctx) {
         : ["You get there without trouble."],
       write: { label: ev ? "What happens? (optional)" : "First look at the place (optional)", placeholder: ev ? "How it plays out…" : "Rain, neon, who's watching…" },
       // Going in is playing the event out — the Scene tab's Interruption clears too.
-      choices: [["Go in →", () => { const v = takeDraft(); if (v) say(`✎ ${v}`); if (ev) st.pendingEvent = null; set({ stage: "here", event: null, lastMine: v || p.lastMine || null }); }]],
+      bot: cdBot(),
+      choices: [["Go in →", () => { const v = takeDraft(); if (v) say(`✎ ${v}`); if (ev) st.pendingEvent = null; set({ stage: "here", event: null, lastMine: v || p.lastMine || null }); }, null, null, "go-in"]],
     });
   }
 
@@ -319,15 +332,16 @@ export function renderPlayPanel(root, ctx) {
     ask({
       eyebrow: p.danger ? `${p.location} — ${p.danger}` : p.location,
       title: "What do you do?",
+      bot: { found, suspects: suspects.length, ...checkBot() },
       art: bigScene(p.location || "street", caseSeed()),
       tip: hint("roll", `Each choice rolls one of your skills: your attribute die plus your skill die. Any die showing ${D.SUCCESS_THRESHOLD} or more is a success.`, moment("here")),
       prose: [p.lastNarration || "Nothing has jumped out at you yet.",
         found >= ACTIONS_PER_LOCATION ? "You've turned this place over. Try somewhere else." : null],
       choices: [
-        ...ACTIONS.map((a) => [a.verb, () => doAction(a), found >= ACTIONS_PER_LOCATION ? "sm ghost" : "dest"]),
-        suspects.length ? [`🎯 I think ${suspects[0].name} did it`, () => set({ stage: "accuse" }), "dest"] : null,
-        ["🚕 Go somewhere else", nextShift, found >= ACTIONS_PER_LOCATION ? "primary" : "sm ghost"],
-        ["✦ Give me an idea", () => idea(suspects.length ? "characters" : "actions"), "sm ghost"],
+        ...ACTIONS.map((a) => [a.verb, () => doAction(a), found >= ACTIONS_PER_LOCATION ? "sm ghost" : "dest", null, `skill-${a.key}`]),
+        suspects.length ? [`🎯 I think ${suspects[0].name} did it`, () => set({ stage: "accuse" }), "dest", null, "accuse"] : null,
+        ["🚕 Go somewhere else", nextShift, found >= ACTIONS_PER_LOCATION ? "primary" : "sm ghost", null, "next-shift"],
+        ["✦ Give me an idea", () => idea(suspects.length ? "characters" : "actions"), "sm ghost", null, "idea"],
       ],
     });
   }
@@ -344,13 +358,15 @@ export function renderPlayPanel(root, ctx) {
       eyebrow: r.ok ? "That worked" : "No luck",
       title: r.heading,
       art, dice,
+      bot: { ok: r.ok ? 1 : 0, skill: r.key, attr: findSkill(r.key).attr, pushed: r.pushed ? 1 : 0, canpush: r.canPush ? 1 : 0,
+        finds: r.finds, mods: (r.roll?.notes || []).length, banes: r.banes ?? null },
       tip: !r.ok && r.canPush ? hint("push", `Push = roll again. Every ${D.PUSH_BANE_FACE} you are left with hurts: Health for physical skills, Resolve for mental ones.`, moment("push")) : r.ok && r.finds === "person" ? hint("suspect", "Every clue you find from now on makes this hunch stronger. When you're sure, accuse them.", "first") : null,
       prose: [raw(r.prose), r.detail, r.stateNote ? `Your condition counted: ${r.stateNote}.` : null],
       write: r.ok ? (r.finds === "person"
         ? { label: "How are they mixed up in this?", placeholder: "Their angle, what they're hiding…" }
         : { label: "What does it mean?", placeholder: "What it tells you, who it points at…" }) : null,
       choices: [
-        r.ok ? ["✓ Write it down and carry on", keepResult] : null,
+        r.ok ? ["✓ Write it down and carry on", keepResult, null, null, "keep"] : null,
         // The Board's own economy was unreachable from the default panel: only
         // Scene-tab and sheet rolls offered a check. [playtest journal, finding 1]
         r.ok && !p.earned && H.DISCOVERY_SKILLS.includes(r.key)
@@ -358,10 +374,10 @@ export function renderPlayPanel(root, ctx) {
               const n = Board.earn(1);
               showToast(`Discovery Check banked — ${n} waiting on the Case Board.`);
               set({ earned: true });
-            }, "sm ghost"] : null,
-        !r.ok && r.canPush ? ["😤 Push yourself — try again harder", pushIt, "primary"] : null,
+            }, "sm ghost", null, "bank-check"] : null,
+        !r.ok && r.canPush ? ["😤 Push yourself — try again harder", pushIt, "primary", null, "push"] : null,
         !r.ok ? ["Let it go", () => set({ stage: "here", pending: null,
-          lastNarration: "That line of enquiry came to nothing. Try something else, or somewhere else." })] : null,
+          lastNarration: "That line of enquiry came to nothing. Try something else, or somewhere else." }), null, null, "let-go"] : null,
       ],
     });
   }
@@ -373,14 +389,15 @@ export function renderPlayPanel(root, ctx) {
     ask({
       eyebrow: "The accusation",
       title: `Is it ${s.name}?`,
+      bot: { suspect: s.name, die: s.die, clues: s.clues },
       art: withFace(bigScene("interrogation", s.name), s.name, "vn__face--lineup"),
       tip: hint("accuse", `The test rolls your hunch's dice. Any success closes the case (+${S.HYPOTHESIS_CHECK.success.pp} Promotion Points or more); none costs you ${Math.abs(S.HYPOTHESIS_CHECK.failure.pp)}.`, "first"),
       prose: [raw(s.detail), s.mine ? raw(`You wrote: “${s.mine}”`) : null,
         `${s.clues} piece${s.clues === 1 ? "" : "s"} of evidence: a ${s.die} hunch.`],
       choices: [
-        ["⚖ Put it to the test", () => testAccusation(s), "primary"],
-        ["Not yet — keep digging", () => set({ stage: "here" }), "sm ghost"],
-        (p.suspects.length > 1) ? ["Someone else", cycleSuspect, "sm ghost"] : null,
+        ["⚖ Put it to the test", () => testAccusation(s), "primary", null, "test"],
+        ["Not yet — keep digging", () => set({ stage: "here" }), "sm ghost", null, "not-yet"],
+        (p.suspects.length > 1) ? ["Someone else", cycleSuspect, "sm ghost", null, "someone-else"] : null,
       ],
     });
   }
@@ -389,14 +406,25 @@ export function renderPlayPanel(root, ctx) {
     ask({
       eyebrow: "Case closed",
       title: p.verdict?.title || "That's the case",
+      bot: checkBot(),
       art: bigScene("solved", p.verdict?.culprit || ""),
       prose: [p.verdict?.prose ? raw(p.verdict.prose) : null],
       write: { label: "How did it go down? (optional)", placeholder: "The last scene, in a line or two…" },
       choices: [
-        ["✔ File it and take the next case", async () => { const v = takeDraft(); if (v) say(`✎ ${v}`); await closeCase({ culprit: p.verdict?.culprit, outcome: v || p.verdict?.outcome }); set(blank()); }, "primary"],
-        ["Keep playing this one", () => set({ stage: "here" }), "sm ghost"],
+        ["✔ File it and take the next case", async () => { const v = takeDraft(); if (v) say(`✎ ${v}`); await closeCase({ culprit: p.verdict?.culprit, outcome: v || p.verdict?.outcome }); set(blank()); }, "primary", null, "file"],
+        ["Keep playing this one", () => set({ stage: "here" }), "sm ghost", null, "keep-playing"],
       ],
     });
+  }
+
+  // Play-bot readings (invisible tags): the last Countdown check and Hypothesis Check.
+  function cdBot() {
+    const c = p.lastCd;
+    return c ? { cdRolled: c.rolled ? 1 : 0, cdDie: c.die, cdFaces: (c.faces || []).join(","), cdFired: c.fired ? 1 : 0, cdAfter: c.after } : {};
+  }
+  function checkBot() {
+    const c = p.lastCheck;
+    return c ? { checkFaces: c.faces.join(","), checkSizes: c.sizes.join(","), checkPp: c.pp, checkWant: c.want, checkPpBefore: c.before } : {};
   }
 
   // ---- the moves ----------------------------------------------------------
@@ -431,8 +459,8 @@ export function renderPlayPanel(root, ctx) {
       prose: [raw(`Why it matters: ${b.relevance}`),
         raw(`Already going wrong: ${b.complication}`),
         raw(`Why it lands on you: ${b.hook}`)],
-      choices: [["✔ Take the case", () => nameCase(b), "primary"],
-        ["🎲 Give me a different one", startCase, "sm ghost"]],
+      choices: [["✔ Take the case", () => nameCase(b), "primary", null, "take-case"],
+        ["🎲 Give me a different one", startCase, "sm ghost", null, "other-case"]],
     });
   }
 
@@ -472,7 +500,9 @@ export function renderPlayPanel(root, ctx) {
     // Once per Shift (Solo Mode p.006): if the Shift tab already rolled it, the
     // result stands — an event it fired is the one waiting for you.
     const already = !!st.shiftFlags?.countdown;
-    const fired = already ? (st.pendingEvent || null) : countdown();
+    const dieBefore = st.timerDie;
+    const cd = { faces: [] };
+    const fired = already ? (st.pendingEvent || null) : countdown(cd);
     const scene = lookupRange(S.SCENE_CHECK, rollDie(8));
     say(`\n— ${where} —`);
     set({
@@ -480,14 +510,15 @@ export function renderPlayPanel(root, ctx) {
       visited: [...new Set([...(p.visited || []), where])].slice(-12), lastPlace: where,
       danger: scene.result === "Complicated" || scene.result === "Challenging" ? "not going to be easy" : null,
       event: fired,
+      lastCd: { rolled: !already, die: dieBefore, faces: cd.faces, fired: !!fired, after: st.timerDie },
     });
   }
 
   // The Countdown Event Check, made as you set off. Any success fires it.
-  function countdown() {
+  function countdown(out = { faces: [] }) {
     const parts = String(st.timerDie).split("/");
     let hits = 0;
-    for (const part of parts) if (rollDie(parseInt(part.replace("D", ""), 10) || 6) >= D.SUCCESS_THRESHOLD) hits++;
+    for (const part of parts) { const f = rollDie(parseInt(part.replace("D", ""), 10) || 6); out.faces.push(f); if (f >= D.SUCCESS_THRESHOLD) hits++; }
     // The same check the Shift tab makes: it marks the Shift and holds the event.
     (st.shiftFlags ||= {}).countdown = true;
     if (hits > 0) {
@@ -576,6 +607,7 @@ export function renderPlayPanel(root, ctx) {
     const psucc = countSucc(rolled);
     log(`${findSkill(action.key).name} (push) — guided play`, outcomeSummary(psucc, banes, true));
     finishRoll(action, { sizes, faces: rolled }, psucc, true, banes, physical);
+    if (st.play?.pending) { st.play.pending.pushed = true; st.play.pending.banes = banes; save(); rerender(); }
   }
 
   function finishRoll(action, roll, succ, pushed, banes = 0, physical = false) {
@@ -661,10 +693,12 @@ export function renderPlayPanel(root, ctx) {
     const out = succ >= 2 ? S.HYPOTHESIS_CHECK.crit : succ >= 1 ? S.HYPOTHESIS_CHECK.success : S.HYPOTHESIS_CHECK.failure;
     // applyPoints floors at 0, so report what was actually paid, not the sticker
     // price — the case file quotes this line. [audit]
+    const before = ch.state.promotionPoints;
     const applied = applyPoints(ch, { pp: out.pp });
     const ppReal = applied && typeof applied.pp === "number" ? applied.pp : out.pp;
     log(`Hypothesis Check — ${s.name}`, `${dice.join("/")} · ${out.name} (${ppReal >= 0 ? "+" : ""}${ppReal} Promotion)`);
     pinNote(`Accused ${s.name} — ${out.name} (${ppReal >= 0 ? "+" : ""}${ppReal} Promotion)`);
+    p.lastCheck = { faces: dice, sizes, pp: ppReal, want: out.name, before };
     if (out.pp > 0) {
       set({
         stage: "solved",

@@ -286,7 +286,10 @@ function vitalsSection(ch, commit) {
   const hp = maxHealth(ch), rp = maxResolve(ch);
   // Rookie: Health and Resolve change through play (rolls, pushes, Shifts);
   // the hand buttons sit behind Adjust. Veteran shows them always.
-  const card = el("div", { class: "card vitals" + (sheetPrefs().adjust ? " vitals--adjust" : "") },
+  const card = el("div", { class: "card vitals" + (sheetPrefs().adjust ? " vitals--adjust" : ""), "data-bot": "sheet-vitals",
+    "data-bot-name": ch.name, "data-bot-nature": ch.nature, "data-bot-health": ch.state.health, "data-bot-hmax": hp,
+    "data-bot-resolve": ch.state.resolve, "data-bot-rmax": rp, "data-bot-pp": ch.state.promotionPoints, "data-bot-dead": ch.state.dead ? 1 : 0,
+    "data-bot-specialties": (ch.specialties || []).map((x) => x?.key || x).join(","), "data-bot-permloss": ch.state.permanentResolveLoss || 0 },
     sectionTitle("Vitals"),
     el("div", { class: "vitals__pair" },
       vitalTrack("Health", "health", ch.state.health, hp, "health", commit, ch.id),
@@ -368,7 +371,7 @@ function attributesBlock(ch) {
   const grid = el("div", { class: "stat-grid" });
   for (const a of D.ATTRIBUTES) {
     const lv = ch.attributes[a.key];
-    grid.append(el("div", { class: "stat", title: a.blurb },
+    grid.append(el("div", { class: "stat", title: a.blurb, "data-bot": "attribute", "data-bot-key": a.key, "data-bot-level": lv },
       el("span", { class: "stat__name" }, a.name),
       el("span", { class: "stat__shape" }, dieShape(D.LEVEL_DIE[lv]), el("span", { class: "stat__lv" }, lv)),
       el("span", { class: "stat__die muted" }, `d${D.LEVEL_DIE[lv]} · ${D.ATTR_LEVEL_DESC[lv]}`)));
@@ -394,6 +397,7 @@ function skillsSection(ch, arch, rerender) {
     const trained = lv !== D.SKILL_START_LEVEL;
     // Tap rolls at once; a long-press (or the ⋯ beside it) opens the options.  [round 3]
     const skillBtn = el("button", { class: "skill skill--btn" + (trained ? " skill--trained" : ""), "aria-label": `Roll ${s.name}`,
+      "data-bot": "skill", "data-bot-key": s.key, "data-bot-level": lv, "data-bot-attr": s.attr,
       onClick: () => { if (pressedLong) { pressedLong = false; return; } openSkillRoll(ch, s.key, rerender, { quick: true }); } },
       el("span", { class: "skill__name" }, s.name, isKey ? el("span", { class: "skill__key", title: "Key skill" }, " ★") : null),
       el("span", { class: "skill__attr muted" }, R.attrDisplay(s.attr)),
