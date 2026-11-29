@@ -38,7 +38,7 @@ function openMenu() {
     const list = el("div", { class: "menu-list" });
     for (const m of MENU) {
       if (m.gate && !m.gate()) continue;
-      list.append(el("button", { class: "menu-item", onClick: () => { close(); navigate(m.route); } },
+      list.append(el("button", { class: "menu-item", "data-bot": "menu-item", "data-bot-to": m.route, onClick: () => { close(); navigate(m.route); } },
         el("span", { class: "menu-item__icon" }, icon(m.icon)),
         el("span", { class: "menu-item__text" }, el("strong", {}, m.label), el("span", { class: "muted small" }, m.sub))));
     }

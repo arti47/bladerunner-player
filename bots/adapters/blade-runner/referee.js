@@ -104,3 +104,101 @@ function hypothesis({ die, faces, sizes, want, pp, before }) {
 }
 
 module.exports = { num, DIE, LADDER, pool, roll, push, derived, countdown, hypothesis, succOf };
+
+// ---- Combat, recovery, advancement, purchases, chases  [§3.7, §3.8, §3.10, §3.11, §3.12] ----
+//   Initiative: ten cards #1–10, one each, act from the lowest up; after the last, a new Round.
+//   A hit deals the weapon's Damage +1 per success beyond the first (in close combat: beyond the
+//   opponent's); armor rolls 2 dice of its rating, each success stops 1; a crit needs 2 successes
+//   (2 over the opponent in close combat) with a Crushing/Piercing weapon and costs 1 Crit Die
+//   + 1 per further success (+1 Killer); armor that stops everything also stops the crit.
+//   Damage never takes Health below 0.
+//   Downtime: +1 Health (Replicant +2), +1 more with medical care, +1 Resolve, cadence to 0.
+//   Investigation Shift: cadence +1; past 3 (Married to the Job: 4) costs 1 stress.
+//   Specialty: 5 Promotion Points. Skill step with Humanity: D→C 5, C→B 10, B→A 15.
+//   Purchases: only Premium, Rare and Luxury goods need a Connections roll; the rest are bought.
+//   Chase: D12 obstacle; Engaged is caught; past Extreme the prey is away.
+const ARMOR_DICE = 2;
+function initiative(cards) {
+  const out = [];
+  if (cards.some((c) => !(c >= 1 && c <= 10))) out.push(R(`Initiative cards must be #1–10, the tracker shows ${cards.join(", ")}`));
+  if (new Set(cards).size !== cards.length) out.push(R(`Two combatants hold the same initiative card (${cards.join(", ")})`));
+  return out;
+}
+function hit({ kind, margin, attFaces, defFaces = [], wdamage, critDie, type, armor, final, critOffered, critDice, killer = false, label }) {
+  const out = [];
+  const att = sum(attFaces), def = sum(defFaces);
+  const m = kind === "melee" ? att - def : att;
+  if (margin !== null && margin !== m) out.push(R(`${label}: the dice make a margin of ${m}, the app scored ${margin}`));
+  if (m < 1) return out;
+  const raw = wdamage + (m - 1);
+  let want = raw, stopped = 0;
+  if (armor) {
+    if (armor.faces.length !== ARMOR_DICE || armor.sizes.some((z) => z !== DIE[armor.rating]))
+      out.push(R(`${label}: armor ${armor.rating} should roll ${ARMOR_DICE}× d${DIE[armor.rating]}, the app rolled ${armor.sizes.map((z) => "d" + z).join(" + ")}`));
+    stopped = sum(armor.faces);
+    want = Math.max(0, raw - stopped);
+  }
+  if (final !== null && final !== want) out.push(R(`${label}: Damage ${wdamage} + ${m - 1} = ${raw}${armor ? `, armor stops ${stopped}` : ""} → ${want}; the app deals ${final}`));
+  const canCrit = !!(m >= 2 && critDie && (type === "piercing" || type === "crushing") && !(armor && want === 0));
+  if (critOffered !== canCrit) out.push(R(`${label}: margin ${m}${armor && want === 0 ? " fully absorbed" : ""} — a critical injury ${canCrit ? "is due" : "is not due"}, the app ${critOffered ? "offers one" : "offers none"}`));
+  if (canCrit && critOffered && critDice !== null && critDice !== 1 + (m - 2) + (killer ? 1 : 0))
+    out.push(R(`${label}: ${1 + (m - 2) + (killer ? 1 : 0)} Crit Dice are due, the app offers ${critDice}`));
+  return out;
+}
+function damageApplied({ before, dmg, after, label }) {
+  const want = Math.max(0, before - dmg);
+  return after === want ? [] : [R(`${label}: ${before} − ${dmg} should leave ${want} Health, the app shows ${after}`)];
+}
+function downtime({ before, after, nature, care, hmax, rmax, label }) {
+  const out = [];
+  const wantH = Math.min(hmax, before.health + (nature === "replicant" ? 2 : 1) + (care ? 1 : 0));
+  const wantR = Math.min(rmax, before.resolve + 1);
+  if (after.health !== wantH || after.resolve !== wantR) out.push(R(`${label}: Downtime${care ? " with care" : ""} should give Health ${wantH}, Resolve ${wantR}; the app shows ${after.health}, ${after.resolve}`));
+  if (after.shifts !== 0) out.push(R(`${label}: Downtime should reset the Shift count to 0, it shows ${after.shifts}`));
+  return out;
+}
+function investigation({ before, after, married, label }) {
+  const out = [];
+  const limit = married ? 4 : 3;
+  if (after.limit !== limit) out.push(R(`${label}: the Downtime limit is ${limit}, the sheet says ${after.limit}`));
+  const shifts = before.shifts + 1;
+  if (after.shifts !== shifts) out.push(R(`${label}: an Investigation Shift should make it ${shifts}, the sheet shows ${after.shifts}`));
+  const wantR = shifts > limit ? Math.max(0, before.resolve - 1) : before.resolve;
+  const wantH = before.health === 0 ? Math.min(after.hmax, 1) : before.health;   // Broken and alone: +1 after a Shift
+  if (after.resolve !== wantR) out.push(R(`${label}: ${shifts}/${limit} Shifts should leave Resolve ${wantR}, the sheet shows ${after.resolve}`));
+  if (after.health !== wantH) out.push(R(`${label}: an Investigation Shift should leave Health ${wantH}, the sheet shows ${after.health}`));
+  return out;
+}
+const STEP_COST = { D: 5, C: 10, B: 15 };
+const NEXT = { D: "C", C: "B", B: "A" };
+function skillStep({ from, to, cost, before, after, label }) {
+  const out = [];
+  if (cost !== STEP_COST[from]) out.push(R(`${label}: ${from}→${NEXT[from]} costs ${STEP_COST[from]} Humanity, the app asks ${cost}`));
+  if (to !== NEXT[from]) out.push(R(`${label}: one step from ${from} is ${NEXT[from]}, the sheet shows ${to}`));
+  if (after !== before - STEP_COST[from]) out.push(R(`${label}: Humanity ${before} − ${STEP_COST[from]} should be ${before - STEP_COST[from]}, the sheet shows ${after}`));
+  return out;
+}
+function specialty({ before, after, label }) {
+  return after === before - 5 ? [] : [R(`${label}: a specialty costs 5 Promotion Points (${before} → ${before - 5}), the sheet shows ${after}`)];
+}
+const ROLL_TIERS = ["premium", "rare", "luxury"];
+function purchaseTier({ avail, rollFlag, label }) {
+  const want = ROLL_TIERS.includes(String(avail).toLowerCase());
+  return want === rollFlag ? [] : [R(`${label}: ${avail} goods ${want ? "need" : "do not need"} a Connections roll, the app ${rollFlag ? "asks for one" : "does not"}`)];
+}
+function obstacle({ roll, die }) {
+  const out = [];
+  if (die !== 12) out.push(R(`Chase obstacles are a D12, the app rolled a D${die}`));
+  if (!(roll >= 1 && roll <= die)) out.push(R(`Chase obstacle: a D${die} showed ${roll}`));
+  return out;
+}
+
+module.exports.initiative = initiative;
+module.exports.hit = hit;
+module.exports.damageApplied = damageApplied;
+module.exports.downtime = downtime;
+module.exports.investigation = investigation;
+module.exports.skillStep = skillStep;
+module.exports.specialty = specialty;
+module.exports.purchaseTier = purchaseTier;
+module.exports.obstacle = obstacle;

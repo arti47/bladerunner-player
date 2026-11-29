@@ -51,7 +51,7 @@ export function renderChaseCard(rerender) {
     card.classList.add("chase-fold");
     card.append(el("p", { class: "muted" }, "Someone is running and someone is chasing. Start this only when that happens — otherwise ignore the card."));
     const setup = el("details", { class: "chase-setup", open: setupOpen || null },
-      el("summary", { class: "btn btn--sm btn--ghost chase-setup__toggle" }, "Set up a chase"));
+      el("summary", { class: "btn btn--sm btn--ghost chase-setup__toggle", "data-bot": "chase-setup" }, "Set up a chase"));
     setup.addEventListener("toggle", () => { setupOpen = setup.open; });
     card.append(setup);
     const host = setup;
@@ -64,18 +64,19 @@ export function renderChaseCard(rerender) {
       el("p", { class: "how__line" }, el("strong", {}, "4. Move the distance"), " ", el("span", { class: "muted" }, "closer or farther by who won the exchange, then take the next round. Close all the way and the prey is caught; open it far enough and they are gone."))));
     host.append(el("div", { class: "field" }, el("label", { class: "field__label" }, "Environment"),
       el("div", { class: "chips" }, ...ENVIRONMENTS.map((e) =>
-        el("button", { class: "chip" + (st.env === e.key ? " chip--on" : ""), onClick: () => commit((s) => { s.env = e.key; }) }, e.name)))));
+        el("button", { class: "chip" + (st.env === e.key ? " chip--on" : ""), "data-bot": "chase-env", "data-bot-key": e.key, onClick: () => commit((s) => { s.env = e.key; }) }, e.name)))));
     host.append(el("div", { class: "field" }, el("label", { class: "field__label" }, "Starting distance"),
       el("div", { class: "chips" }, ...D.RANGES.map((r, i) =>
-        el("button", { class: "chip" + (st.distIdx === i ? " chip--on" : ""), disabled: r.key === "extreme" || null, title: r.desc,
+        el("button", { class: "chip" + (st.distIdx === i ? " chip--on" : ""), disabled: r.key === "extreme" || null, title: r.desc, "data-bot": "chase-dist", "data-bot-key": r.key, "data-bot-idx": i,
           onClick: () => commit((s) => { s.distIdx = i; }) }, r.name)))));
     host.append(el("div", { class: "muted sheet__note" }, D.CHASE.distance));
-    host.append(el("button", { class: "btn btn--primary btn--sm", onClick: () => commit((s) => { Object.assign(s, blank(), { active: true, env: s.env, distIdx: s.distIdx }); showToast("Chase started."); }) }, "▶ Start the chase"));
+    host.append(el("button", { class: "btn btn--primary btn--sm", "data-bot": "chase-start", onClick: () => commit((s) => { Object.assign(s, blank(), { active: true, env: s.env, distIdx: s.distIdx }); showToast("Chase started."); }) }, "▶ Start the chase"));
     return card;
   }
 
   const dist = D.RANGES[st.distIdx];
-  card.append(el("div", { class: "combat__status" },
+  card.append(el("div", { class: "combat__status", "data-bot": "chase-status", "data-bot-round": st.round, "data-bot-dist": st.distIdx, "data-bot-ranges": D.RANGES.length,
+    "data-bot-env": st.env, "data-bot-obstacle-roll": st.obstacle?.roll ?? "", "data-bot-obstacle-die": st.obstacle?.die ?? "", "data-bot-obstacle-table": D.CHASE.obstacles[st.env].length },
     el("span", { class: "combat__round" }, `Round ${st.round}`),
     el("span", { class: "muted" }, `${ENVIRONMENTS.find((e) => e.key === st.env).name} · distance ${dist ? dist.name : st.distIdx < 0 ? "Engaged or less" : "beyond Extreme"}`)));
   card.append(rangeTrack(D.RANGES, st.distIdx));
@@ -86,7 +87,7 @@ export function renderChaseCard(rerender) {
     const row = el("div", { class: "field" },
       el("label", { class: "field__label" }, side === "prey" ? "Prey maneuver" : "Pursuer maneuver"),
       el("div", { class: "chips" }, ...legal.map((m) =>
-        el("button", { class: "chip" + (st[side] === m.name ? " chip--on" : ""), title: m.text,
+        el("button", { class: "chip" + (st[side] === m.name ? " chip--on" : ""), title: m.text, "data-bot": "chase-maneuver", "data-bot-side": side, "data-bot-name": m.name, "data-bot-on": st[side] === m.name ? 1 : 0,
           onClick: () => commit((s) => { s[side] = s[side] === m.name ? null : m.name; }) }, m.name))));
     // Solo play has nobody to choose the NPC's side, and the table that decides it
     // sat three taps away on another tab with no link. Roll it where you are.
@@ -318,7 +319,7 @@ export function renderChaseCard(rerender) {
     try { RollLog.add({ label: "Chase obstacle", text: `D${table.length}=${roll} · ${text}`, source: "combat" }); } catch {}
   };
   card.append(el("div", { class: "rec-actions" },
-    el("button", { class: "btn btn--sm btn--roll", onClick: rollObstacle }, "🎲 Reveal obstacle")));
+    el("button", { class: "btn btn--sm btn--roll", "data-bot": "chase-obstacle", onClick: rollObstacle }, "🎲 Reveal obstacle")));
   if (st.obstacle) {
     card.append(resultSlot({
       title: `Obstacle — ${st.obstacle.roll} (D${st.obstacle.die || D.CHASE.obstacles[st.env].length})`,
@@ -331,10 +332,10 @@ export function renderChaseCard(rerender) {
   // 3 — resolve: move the distance, then advance the round
   card.append(el("div", { class: "field" }, el("label", { class: "field__label" }, "Distance"),
     el("div", { class: "rec-actions" },
-      el("button", { class: "btn btn--sm", onClick: () => commit((s) => { s.distIdx = Math.max(-1, s.distIdx - 1); flagOutcome(s); }) }, "− Closer (pursuer)"),
-      el("button", { class: "btn btn--sm", onClick: () => commit((s) => { s.distIdx = Math.min(RANGE_KEYS.length, s.distIdx + 1); flagOutcome(s); }) }, "+ Farther (prey)"))));
+      el("button", { class: "btn btn--sm", "data-bot": "chase-closer", onClick: () => commit((s) => { s.distIdx = Math.max(-1, s.distIdx - 1); flagOutcome(s); }) }, "− Closer (pursuer)"),
+      el("button", { class: "btn btn--sm", "data-bot": "chase-farther", onClick: () => commit((s) => { s.distIdx = Math.min(RANGE_KEYS.length, s.distIdx + 1); flagOutcome(s); }) }, "+ Farther (prey)"))));
   if (st.distIdx <= 0) {
-    const caught = el("div", { class: "card card--target-dmg" });
+    const caught = el("div", { class: "card card--target-dmg", "data-bot": "chase-caught" });
     caught.append(el("div", { class: "card__eyebrow" }, "Caught"), el("p", {}, D.CHASE.caught));
     // The free attack is the PURSUER's (data.js CHASE.caught): an NPC pursuer
     // rolls it at its own level; your character rolls Hand-to-Hand, close weapons only.
@@ -354,8 +355,8 @@ export function renderChaseCard(rerender) {
   card.append(el("div", { class: "muted sheet__note" }, `Escape: ${D.CHASE.escape}`));
 
   card.append(el("div", { class: "rec-actions" },
-    el("button", { class: "btn btn--primary btn--sm", onClick: () => commit((s) => { s.round++; s.obstacle = null; s.prey = null; s.pursuer = null; s.npcManeuver = null; s.npcRoll = null; showToast(`Chase round ${s.round}.`); }) }, "Next round ›"),
-    el("button", { class: "btn btn--sm btn--danger", onClick: () => { Chase.clear(); rerender(); } }, "End chase")));
+    el("button", { class: "btn btn--primary btn--sm", "data-bot": "chase-next", onClick: () => commit((s) => { s.round++; s.obstacle = null; s.prey = null; s.pursuer = null; s.npcManeuver = null; s.npcRoll = null; showToast(`Chase round ${s.round}.`); }) }, "Next round ›"),
+    el("button", { class: "btn btn--sm btn--danger", "data-bot": "chase-end", onClick: () => { Chase.clear(); rerender(); } }, "End chase")));
 
   const proc = el("details", { class: "rules__group" }, el("summary", {}, "Chase procedure"));
   D.CHASE.procedure.forEach((line, i) => proc.append(el("div", { class: "muted sheet__note" }, `${i + 1}. ${line}`)));

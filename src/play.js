@@ -101,6 +101,8 @@ export function renderPlayPanel(root, ctx) {
     c.dataset.bot = "play-card";
     c.dataset.botStage = p.stage || "plan";
     c.dataset.botTitle = title;
+    c.dataset.botSuspectList = (p.suspects || []).map((x) => `${x.name}=${x.die}`).join("|");
+    c.dataset.botClues = String((p.clues || []).length);
     for (const [k, v] of Object.entries(bot || {})) if (v != null) c.dataset["bot" + k[0].toUpperCase() + k.slice(1)] = String(v);
     if (eyebrow) c.prepend(el("div", { class: "roll-eyebrow step-eyebrow vn__eyebrow" }, eyebrow));
     // Where you are in the case, as a file reference.

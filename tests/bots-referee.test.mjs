@@ -25,3 +25,19 @@ test("bots referee: push costs, derived maxima, Countdown, Hypothesis Check", ()
   assert.equal(ref.hypothesis({ die: "D10", faces: [10], sizes: [10], want: "Critical Success", pp: 5, before: 0 }).length, 0);
   assert.equal(ref.hypothesis({ die: "D6", faces: [2], sizes: [6], want: "Failure", pp: -1, before: 1 }).length, 0, "points floor at 0");
 });
+
+test("bots referee: hits, armor, crits, recovery, advancement, purchases, chases", () => {
+  assert.equal(ref.hit({ kind: "ranged", margin: 2, attFaces: [10, 3], wdamage: 2, critDie: 10, type: "piercing", armor: null, final: 3, critOffered: true, critDice: 1, label: "x" }).length, 0, "Damage 2, one extra success → 3, crit due");
+  assert.equal(ref.hit({ kind: "ranged", margin: 2, attFaces: [10, 3], wdamage: 2, critDie: 10, type: "piercing", armor: { rating: "C", faces: [6, 6], sizes: [8, 8] }, final: 1, critOffered: true, critDice: 1, label: "x" }).length, 0, "armor stops 2");
+  assert.equal(ref.hit({ kind: "ranged", margin: 2, attFaces: [10, 3], wdamage: 2, critDie: 10, type: "piercing", armor: { rating: "C", faces: [10, 6], sizes: [8, 8] }, final: 0, critOffered: false, critDice: null, label: "x" }).length, 0, "all stopped → no crit");
+  assert.equal(ref.hit({ kind: "melee", margin: null, attFaces: [8, 7], defFaces: [2, 3], wdamage: 1, critDie: null, type: null, armor: null, final: 2, critOffered: false, critDice: null, label: "x" }).length, 0, "close combat counts successes over the defender");
+  assert.equal(ref.initiative([3, 7, 3]).length, 1, "a card held twice");
+  assert.equal(ref.damageApplied({ before: 2, dmg: 5, after: 0, label: "x" }).length, 0, "never below 0");
+  assert.equal(ref.downtime({ before: { health: 1, resolve: 1 }, after: { health: 3, resolve: 2, shifts: 0 }, nature: "replicant", care: false, hmax: 8, rmax: 3, label: "x" }).length, 0);
+  assert.equal(ref.investigation({ before: { shifts: 3, resolve: 3, health: 4 }, after: { shifts: 4, limit: 3, resolve: 2, health: 4, hmax: 5 }, married: false, label: "x" }).length, 0, "past the limit costs 1 stress");
+  assert.equal(ref.skillStep({ from: "C", to: "B", cost: 10, before: 12, after: 2, label: "x" }).length, 0);
+  assert.equal(ref.specialty({ before: 7, after: 2, label: "x" }).length, 0);
+  assert.equal(ref.purchaseTier({ avail: "Standard", rollFlag: false, label: "x" }).length, 0);
+  assert.equal(ref.purchaseTier({ avail: "Premium", rollFlag: false, label: "x" }).length, 1);
+  assert.equal(ref.obstacle({ roll: 12, die: 12 }).length, 0);
+});

@@ -340,7 +340,9 @@ export function renderGm(mount, rerender) {
       const mh = maxHealth(ch), mr = maxResolve(ch), s = ch.state || {};
       const conds = Object.entries(s.conditions || {}).filter(([, v]) => v).map(([k]) => k.replace(/_/g, " ")).join(", ");
       const saveClamp = () => { reclampVitals(ch); Store.save(ch); rerender(); };
-      rows.append(el("div", { class: "party-row" },
+      const tag = (b, act) => { b.dataset.bot = "gm-adjust"; b.dataset.botAct = act; b.dataset.botName = ch.name; return b; };
+      rows.append(el("div", { class: "party-row", "data-bot": "gm-party", "data-bot-name": ch.name, "data-bot-health": s.health, "data-bot-hmax": mh,
+        "data-bot-resolve": s.resolve, "data-bot-rmax": mr, "data-bot-pp": s.promotionPoints || 0 },
         el("div", { class: "party-row__head" },
           el("div", { class: "party-row__who" },
             ch.identity?.portraitUrl ? el("img", { class: "avatar", src: ch.identity.portraitUrl, alt: "" }) : avatar(ch.name),
@@ -350,12 +352,12 @@ export function renderGm(mount, rerender) {
           el("span", { class: "pip pip--health" }, `♥ ${s.health}/${mh}`), el("span", { class: "pip pip--resolve" }, `◈ ${s.resolve}/${mr}`),
           el("span", { class: "muted party-row__conds" }, conds ? `Conditions: ${conds}` : "No conditions")),
         el("div", { class: "party-row__actions" },
-          btn("−1 HP", () => { ch.state.health = Math.max(0, (s.health ?? mh) - 1); saveClamp(); }, "sm ghost"),
-          btn("＋1 HP", () => { ch.state.health = Math.min(mh, (s.health ?? 0) + 1); saveClamp(); }, "sm ghost"),
-          btn("−1 Res", () => { ch.state.resolve = Math.max(0, (s.resolve ?? mr) - 1); saveClamp(); }, "sm ghost"),
-          btn("＋1 Res", () => { ch.state.resolve = Math.min(mr, (s.resolve ?? 0) + 1); saveClamp(); }, "sm ghost"),
+          tag(btn("−1 HP", () => { ch.state.health = Math.max(0, (s.health ?? mh) - 1); saveClamp(); }, "sm ghost"), "hp-down"),
+          tag(btn("＋1 HP", () => { ch.state.health = Math.min(mh, (s.health ?? 0) + 1); saveClamp(); }, "sm ghost"), "hp-up"),
+          tag(btn("−1 Res", () => { ch.state.resolve = Math.max(0, (s.resolve ?? mr) - 1); saveClamp(); }, "sm ghost"), "res-down"),
+          tag(btn("＋1 Res", () => { ch.state.resolve = Math.min(mr, (s.resolve ?? 0) + 1); saveClamp(); }, "sm ghost"), "res-up"),
           btn("Conditions…", () => openConditions(ch, rerender), "sm"),
-          btn("Rewards…", () => openRewards(ch, rerender), "sm"))));
+          tag(btn("Rewards…", () => openRewards(ch, rerender), "sm"), "rewards"))));
     });
     c.append(rows); root.append(c);
 
@@ -467,10 +469,10 @@ function openRewards(c, rerender) {
     const mkRow = (label, key) => {
       const val = el("span", { class: "reward-row__val" }, `${label}: ${c.state[key] || 0}`);
       const bump = (d) => { c.state[key] = Math.max(0, (c.state[key] || 0) + d); Store.save(c); val.textContent = `${label}: ${c.state[key]}`; rerender(); };
-      return el("div", { class: "reward-row" }, val, el("div", { class: "btn-row" }, el("button", { class: "btn btn--sm btn--ghost", onClick: () => bump(-1) }, "−1"), el("button", { class: "btn btn--sm", onClick: () => bump(+1) }, "＋1")));
+      return el("div", { class: "reward-row" }, val, el("div", { class: "btn-row" }, el("button", { class: "btn btn--sm btn--ghost", "data-bot": "reward", "data-bot-key": key, "data-bot-dir": "down", onClick: () => bump(-1) }, "−1"), el("button", { class: "btn btn--sm", "data-bot": "reward", "data-bot-key": key, "data-bot-dir": "up", onClick: () => bump(+1) }, "＋1")));
     };
     body.append(mkRow("Promotion Points", "promotionPoints"), mkRow("Chinyen", "chinyenPoints"), mkRow("Humanity Points", "humanityPoints"),
-      el("div", { class: "modal__actions" }, el("button", { class: "btn btn--primary", onClick: () => close() }, "Done")));
+      el("div", { class: "modal__actions" }, el("button", { class: "btn btn--primary", "data-bot": "roll-done", onClick: () => close() }, "Done")));
   } });
 }
 

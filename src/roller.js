@@ -135,9 +135,9 @@ export function rollArmor(armor, damage) {
   return { dice, stopped, final, negatesCrit: final === 0 };
 }
 function armorBlock(res, armor) {
-  return el("div", { class: "armor-block" },
+  return el("div", { class: "armor-block", "data-bot": "armor-roll", "data-bot-rating": armor.rating, "data-bot-stopped": res.stopped, "data-bot-final": res.final },
     el("div", { class: "card__eyebrow" }, `Armor — ${armor.name} (${armor.rating})`),
-    diceRow(res.dice),
+    diceRow(res.dice, "armor"),
     el("div", { class: "muted" }, res.stopped
       ? `Stops ${res.stopped} damage → ${res.final} gets through${res.negatesCrit ? " · critical injury negated" : ""}.`
       : "Stops nothing."));
@@ -199,8 +199,10 @@ const rolledOnce = new WeakSet();
 const reduceMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 let scrambleSeed = 0x2545f491;
 const scramble = (size) => { scrambleSeed = (scrambleSeed * 1103515245 + 12345) >>> 0; return 1 + (scrambleSeed % size); };
-function diceRow(dice) {
+function diceRow(dice, side = null) {
   const row = el("div", { class: "dice" });
+  // Play-bot reading: whose dice these are, and what they show.
+  if (side) Object.assign(row.dataset, { bot: "dice-row", botSide: side, botSizes: dice.map((d) => d.size).join(","), botFaces: dice.map((d) => d.face).join(",") });
   const fresh = [];
   dice.forEach((d, i) => {
     const n = dieNode(d);
@@ -392,7 +394,7 @@ export function openOpposedSkillRoll(ch, onDone) {
           logRoll({ label: `Opposed — ${R.skillName(st.mine)} (push)`, text: `${sumSucc(st.mineDice)}–${theirs}`, charId: ch.id, charName: ch.name, source: "sheet", dice: st.mineDice });
           paint();
         } }, `↻ Push (initiator only) — ${pushCost(ch, R.skill(st.mine).attr)}`));
-        actions.append(el("button", { class: "btn btn--primary", onClick: () => close() }, "Done"));
+        actions.append(el("button", { class: "btn btn--primary", "data-bot": "roll-done", onClick: () => close() }, "Done"));
         b.append(actions);
       };
       paint();
@@ -668,7 +670,7 @@ export function openAttackRoll(ch, weapon, onDone) {
           logRoll({ label: `Attack — ${weapon.name} (push)`, text: outcomeSummary(sumSucc(st.dice), sumBane(st.dice), true), charId: ch.id, charName: ch.name, source: "sheet", dice: st.dice });
           paint();
         } }, `↻ Push the roll — ${pushCost(ch, sk.attr)}`));
-        actions.append(el("button", { class: "btn btn--primary", onClick: () => close() }, "Done"));
+        actions.append(el("button", { class: "btn btn--primary", "data-bot": "roll-done", onClick: () => close() }, "Done"));
         b.append(actions);
       };
       paint();
@@ -698,7 +700,7 @@ function damageBlock(ch, weapon, succ, { showDamageLine = true, onApplyCrit = nu
   const killer = (ch.specialties || []).some((s) => (s === "killer" || s?.key === "killer"));
   const nDice = 1 + Math.max(0, succ - 2) + (killer ? 1 : 0); // extra successes/Killer = extra crit dice, choose
   const crits = el("div", { class: "crit-picks" });
-  const rollCrit = el("button", { class: "btn btn--sm btn--roll" }, `Roll critical injury (${nDice}× d${size}, choose)`);
+  const rollCrit = el("button", { class: "btn btn--sm btn--roll", "data-bot": "crit-roll", "data-bot-ndice": nDice, "data-bot-size": size }, `Roll critical injury (${nDice}× d${size}, choose)`);
   rollCrit.addEventListener("click", () => {
     crits.replaceChildren();
     for (let i = 0; i < nDice; i++) {
@@ -973,7 +975,7 @@ function openCombatSkillExecute(c, rc, sk, attrLv, skLv, commit) {
           }
           paint();
         } }, `↻ Push the roll — ${pushCost(rc.pc, sk.attr)}`));
-        actions.append(el("button", { class: "btn btn--primary", onClick: () => close() }, "Done"));
+        actions.append(el("button", { class: "btn btn--primary", "data-bot": "roll-done", onClick: () => close() }, "Done"));
         b.append(actions);
       };
       paint();
@@ -1096,7 +1098,8 @@ export function rollCombatAttack(c, commit, { targetId = null } = {}) {
 
 function weaponPickRow(w, c, rc, commit, close, isArmed = false) {
   const badge = isArmed ? el("span", { class: "badge", style: "margin-left: .5rem; font-size: 0.75em; background: var(--cyan); color: var(--bg);" }, "● Armed") : null;
-  return el("button", { class: "list__row list__row--weapon" + (isArmed ? " list__row--armed" : ""), onClick: () => {
+  return el("button", { class: "list__row list__row--weapon" + (isArmed ? " list__row--armed" : ""), "data-bot": "weapon-pick", "data-bot-key": w.key,
+    "data-bot-kind": D.WEAPONS_MELEE.some((x) => x.key === w.key) ? "melee" : "ranged", "data-bot-armed": isArmed ? 1 : 0, "data-bot-damage": typeof w.damage === "number" ? w.damage : null, onClick: () => {
     close();
     const melee = D.WEAPONS_MELEE.some((x) => x.key === w.key);
     if (melee) openOpposedMelee(c, rc, w, commit);
@@ -1153,12 +1156,15 @@ function openRangedAttack(c, rc, w, commit) {
             consumeCombatAiming(c, skKey, commit);   // the aim is spent on this shot
             logRoll({ label: `Ranged ${w.name} → ${targetOf()?.name || "no target"}`, text: outcomeSummary(sumSucc(st.dice), sumBane(st.dice)), charId: rc.pc?.id || null, charName: c.name, source: "combat", dice: st.dice });
             st.phase = "result"; paint();
-          } }, "⚄ Attack")));
+          }, "data-bot": "attack-go" }, "⚄ Attack")));
       };
       const result = (b) => {
         const succ = sumSucc(st.dice), banes = sumBane(st.dice);
-        b.append(diceRow(st.dice));
-        b.append(outcomeLine(succ, banes, st.pushed));
+        b.append(diceRow(st.dice, "attack"));
+        const oc = outcomeLine(succ, banes, st.pushed);
+        Object.assign(oc.dataset, { botKind: "ranged", botWeapon: w.key, botWdamage: typeof w.damage === "number" ? String(w.damage) : "", botFullauto: st.fullAuto ? "1" : "0",
+          botSpilled: String(st.spilled || 0), botTarget: targetOf()?.name || "", botCritdie: w.critDie ? String(w.critDie) : "", botType: w.type || "" });
+        b.append(oc);
         if (succ >= 1) {
           const target = targetOf();
           const extras = Math.max(0, succ - 1);
@@ -1201,7 +1207,7 @@ function openRangedAttack(c, rc, w, commit) {
           }
           paint();
         } }, `↻ Push the roll — ${pushCost(rc.pc, "AGI")}`));
-        actions.append(el("button", { class: "btn btn--primary", onClick: () => close() }, "Done"));
+        actions.append(el("button", { class: "btn btn--primary", "data-bot": "roll-done", onClick: () => close() }, "Done"));
         b.append(actions);
       };
       paint();
@@ -1251,7 +1257,7 @@ function targetPicker(st, enemies, paint) {
   const chips = el("div", { class: "chips" });
   for (const e of enemies) {
     const conds = Object.keys(e.conditions || {}).filter((k) => e.conditions[k]).length;
-    chips.append(el("button", { class: "chip" + (st.targetId === e.id ? " chip--on" : ""),
+    chips.append(el("button", { class: "chip" + (st.targetId === e.id ? " chip--on" : ""), "data-bot": "attack-target", "data-bot-name": e.name, "data-bot-on": st.targetId === e.id ? 1 : 0,
       onClick: () => { st.targetId = e.id; st.armorRes = null; paint(); } },
       `${e.name} ♥${e.health}${e.health <= 0 ? " Broken" : ""}${conds ? " ⚑" : ""}`));
   }
@@ -1261,7 +1267,7 @@ function targetPicker(st, enemies, paint) {
 // One-tap damage application, armor already accounted for. Damage taken while
 // Broken (0 Health) forces a critical injury  [§3.7].
 function applyDamageRow(target, dmg, commit, st) {
-  const box = el("div", { class: "card card--target-dmg" });
+  const box = el("div", { class: "card card--target-dmg", "data-bot": "attack-damage", "data-bot-final": dmg, "data-bot-target": target.name, "data-bot-before": target.health });
   box.append(el("div", { class: "card__eyebrow" }, "Apply Damage to Target"));
   if (dmg <= 0) { box.append(el("p", { class: "muted" }, "No damage gets through.")); return box; }
   const btn = el("button", { class: "btn btn--sm btn--danger", disabled: st.applied || null, onClick: () => {
@@ -1288,7 +1294,7 @@ function applyDamageRow(target, dmg, commit, st) {
           `☠ Roll the forced critical injury → ${target.name}`));
       box.append(forced);
     }
-  } }, `Apply ${dmg} dmg → ${target.name} (♥ ${target.health})`);
+  }, "data-bot": "apply-damage" }, `Apply ${dmg} dmg → ${target.name} (♥ ${target.health})`);
   box.append(el("div", { class: "rec-actions" }, btn));
   if (target.health <= 0) box.append(el("p", { class: "muted small" },
     `${target.name} is already Broken — damage that lands forces a critical injury.`));
@@ -1310,7 +1316,7 @@ function openOpposedMelee(c, rc, w, commit) {
       body.append(el("p", { class: "muted" }, "Select target opponent for opposed Hand-to-Hand roll:"));
       const list = el("div", { class: "picker" });
       for (const e of enemies) {
-        list.append(el("button", { class: "list__row", onClick: () => {
+        list.append(el("button", { class: "list__row", "data-bot": "melee-target", "data-bot-name": e.name, onClick: () => {
           close();
           const rEnemy = resolveCombatant(e);
           runOpposedMeleeModal(c, rc, w, e, rEnemy, commit);
@@ -1361,16 +1367,20 @@ function runOpposedMeleeModal(c, rc, w, e, rEnemy, commit) {
             st.defDice = noDefence ? [] : poolFor(dsize(defAttrLv), dsize(defSkLv), netOf(st.defAdv, st.defDis));
             logRoll({ label: `Close combat ${w.name} → ${e.name}`, text: `${sumSucc(st.attDice)}–${sumSucc(st.defDice)} (${w.name})`, charId: rc.pc?.id || null, charName: c.name, source: "combat", dice: st.attDice });
             st.phase = "result"; paint();
-          } }, "⚄ Roll Opposed")));
+          }, "data-bot": "attack-go" }, "⚄ Roll Opposed")));
       };
       const result = (b) => {
         const attSucc = sumSucc(st.attDice);
         const defSucc = sumSucc(st.defDice);
 
         b.append(el("div", { class: "card__eyebrow" }, `Attacker: ${c.name} (${attSucc} succ)`));
-        b.append(diceRow(st.attDice));
+        b.append(diceRow(st.attDice, "attack"));
         b.append(el("div", { class: "card__eyebrow" }, `Defender: ${e.name} (${defSucc} succ)`));
-        b.append(diceRow(st.defDice));
+        b.append(diceRow(st.defDice, "defend"));
+        // Play-bot reading: the exchange as the app scored it.
+        const meleeRead = (winner, raw, wdmg) => ({ "data-bot": "melee-result", "data-bot-att": attSucc, "data-bot-def": defSucc, "data-bot-winner": winner,
+          "data-bot-raw": raw, "data-bot-wdamage": wdmg, "data-bot-weapon": w.key, "data-bot-target": e.name, "data-bot-nodefence": noDefence ? 1 : 0,
+          "data-bot-critdie": w.critDie ?? "", "data-bot-type": w.type || "" });
 
         b.append(el("hr"));
         if (attSucc > defSucc) {
@@ -1382,7 +1392,7 @@ function runOpposedMeleeModal(c, rc, w, e, rEnemy, commit) {
             b.append(armorBlock(st.armorRes, armor));
             dmg = st.armorRes.final;
           }
-          b.append(el("div", { class: "roll-outcome" }, el("span", { class: "roll-outcome__main is-succ" }, `${c.name} Wins!`), el("span", { class: "muted" }, `Hits for ${dmg} damage.`)));
+          b.append(el("div", { class: "roll-outcome", ...meleeRead("attacker", raw, typeof w.damage === "number" ? w.damage : 1) }, el("span", { class: "roll-outcome__main is-succ" }, `${c.name} Wins!`), el("span", { class: "muted" }, `Hits for ${dmg} damage.`)));
           if (attSucc - defSucc >= 2 && w.critDie && (w.type === "piercing" || w.type === "crushing")) {
             // Crit dice/margin use the successes OVER the defender (§3.12); suppress
             // the duplicate damage line (already shown in the outcome above).
@@ -1406,10 +1416,10 @@ function runOpposedMeleeModal(c, rc, w, e, rEnemy, commit) {
             b.append(armorBlock(st.armorRes, attArmor));
             dmg = st.armorRes.final;
           }
-          b.append(el("div", { class: "roll-outcome" }, el("span", { class: "roll-outcome__main is-fail" }, `${e.name} Counter-Hits!`), el("span", { class: "muted" }, `${defW.name} hits ${c.name} for ${dmg} damage.`)));
+          b.append(el("div", { class: "roll-outcome", ...meleeRead("defender", raw, typeof defW.damage === "number" ? defW.damage : 1) }, el("span", { class: "roll-outcome__main is-fail" }, `${e.name} Counter-Hits!`), el("span", { class: "muted" }, `${defW.name} hits ${c.name} for ${dmg} damage.`)));
           b.append(applyDamageRow(c, dmg, commit, st));
         } else {
-          b.append(el("div", { class: "roll-outcome" }, el("span", { class: "roll-outcome__main" }, "Standoff Tie"), el("span", { class: "muted" }, "Neither side lands a hit.")));
+          b.append(el("div", { class: "roll-outcome", ...meleeRead("tie", 0, 0) }, el("span", { class: "roll-outcome__main" }, "Standoff Tie"), el("span", { class: "muted" }, "Neither side lands a hit.")));
         }
 
         if (st.note) b.append(el("div", { class: "roll-risk" }, st.note));
@@ -1431,7 +1441,7 @@ function runOpposedMeleeModal(c, rc, w, e, rEnemy, commit) {
           }
           paint();
         } }, "↻ Attacker Push"));
-        actions.append(el("button", { class: "btn btn--primary", onClick: () => close() }, "Done"));
+        actions.append(el("button", { class: "btn btn--primary", "data-bot": "roll-done", onClick: () => close() }, "Done"));
         b.append(actions);
       };
       paint();

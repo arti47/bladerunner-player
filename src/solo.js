@@ -1147,7 +1147,7 @@ export function renderSolo(mount, rerender) {
       const who = people.find((n) => h.text.toLowerCase().includes(n.toLowerCase()));
       // Any add/upgrade/downgrade counts as this Shift's review (soft marker).
       const stepHyp = (dir) => { const idx = S.ESCALATION_STEPS.indexOf(h.die) + dir; if (idx >= 0 && idx < S.ESCALATION_STEPS.length) { h.die = S.ESCALATION_STEPS[idx]; setFlag("review"); writeSoloState(st); rerender(); } };
-      hypList.append(el("div", { class: "hyp-row" },
+      hypList.append(el("div", { class: "hyp-row", "data-bot": "lead", "data-bot-theory": h.text, "data-bot-die": h.die, "data-bot-playid": h.playId || "" },
         el("div", { class: "hyp-row__main" }, who ? avatar(who, "hyp-row__avatar") : null, el("strong", { class: "hyp-row__die" }, stepDial(S.ESCALATION_STEPS, h.die, `Rating of ${h.text}`, "dial--sm")), el("span", {}, h.text)),
         el("div", { class: "btn-row hyp-row__acts" }, btn("🎲 Check", () => hypothesisCheck(h), "sm"),
           named(btn("▲", () => stepHyp(1), "sm ghost"), `Upgrade ${h.text}`), named(btn("▼", () => stepHyp(-1), "sm ghost"), `Downgrade ${h.text}`),

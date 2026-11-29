@@ -15,6 +15,34 @@ const n = ref.num;
 const MODES = ["solo", "p2-table"];
 const INVESTIGATE = ["observation", "tech", "manipulation", "connections", "insight", "medical_aid"];
 
+// A fight in the combat tracker: every seat's detective against one or two adversaries, a few
+// Rounds of attacks (both sides — in solo the bot plays the opposition too), then the sheets must
+// carry what the tracker did to them.
+async function fight(ctx, players) {
+  const lead = players[0];
+  const pcNames = players.map((p) => p.mem.heroName);
+  if (!(await ctx.act(lead, "starts a fight", () => F.startFight(ctx, lead, players)))) return;
+  for (let k = 0; k < ctx.opts.fightRounds * 4; k++) {
+    const r = await ctx.act(lead, "takes a turn in the fight", () => F.fightTurn(ctx, lead, pcNames));
+    if (r === "over" || r === "stop" || r === false) break;
+  }
+  const last = Object.fromEntries((await ctx.screen.all("combatant")).filter((c) => c.kind === "pc").map((c) => [c.name, n(c.health)]));
+  await ctx.act(lead, "ends the fight", () => F.endFight(ctx, lead));
+  for (const p of players) await ctx.act(p, "checks their wounds on the sheet", async () => {
+    if (players.length > 1) await F.becomeActive(ctx, p);
+    const v = await F.vitals(ctx, p);
+    if (v && last[v.name] !== undefined && v.health !== last[v.name]) await ctx.find("consistency", `${v.name} ended the fight on ${last[v.name]} Health, the sheet shows ${v.health}`, "", p);
+  });
+  (ctx.mem.stats ||= {}).fights = (ctx.mem.stats.fights || 0) + 1;
+}
+// Between scenes: a Shift on the sheet, maybe a purchase, and advancement if it can be afforded.
+async function between(ctx, p) {
+  await ctx.act(p, "works an Investigation Shift", () => F.rest(ctx, p, "investigation"));
+  await ctx.act(p, "takes Downtime", () => F.rest(ctx, p, "downtime"));
+  await ctx.act(p, "goes shopping", () => F.buy(ctx, p));
+  await ctx.act(p, "spends points if they can", () => F.advance(ctx, p));
+}
+
 module.exports = {
   name: "blade-runner-player",
   appRoot: ".",
@@ -24,8 +52,8 @@ module.exports = {
   blockRoutes: ["**/www.gstatic.com/firebasejs/**", "**/*.googleapis.com/**", "**/*.firebaseio.com/**", "**/*.firebasedatabase.app/**"],
   modes: MODES,
   quickModes: MODES,
-  quick: { sessions: 1, beats: 18, tableRounds: 2 },
-  full: { sessions: 3, beats: 40, tableRounds: 4 },
+  quick: { sessions: 1, beats: 18, tableRounds: 2, fightRounds: 3 },
+  full: { sessions: 3, beats: 40, tableRounds: 4, fightRounds: 5 },
   modeLabel: (m) => ({ solo: "Solo (1 Blade Runner)", "p2-table": "Table · 2 players, one device, no GM" }[m] || m),
   seats: (m) => (m === "p2-table" ? [{ role: "player", seat: 1 }, { role: "player", seat: 2 }] : [{ role: "player", seat: 1 }]),
   network: () => null,
@@ -64,8 +92,12 @@ module.exports = {
     const players = ctx.bots.filter((b) => b.role === "player");
     if (players.length === 1) {
       const p = players[0];
-      if (!(await ctx.act(p, "opens the case", () => F.openPlay(ctx, p)))) return;
-      for (let k = 0; k < ctx.opts.beats; k++) await ctx.act(p, "plays a beat", () => F.playBeat(ctx, p));
+      if (await ctx.act(p, "opens the case", () => F.openPlay(ctx, p)))
+        for (let k = 0; k < ctx.opts.beats; k++) await ctx.act(p, "plays a beat", () => F.playBeat(ctx, p));
+      await ctx.act(p, "checks the Kit tabs against the case", () => F.kitCheck(ctx, p));
+      await fight(ctx, players);
+      await ctx.act(p, "gives chase", () => F.chase(ctx, p));
+      await between(ctx, p);
       return;
     }
     // The table: the phone goes round. Each turn the seat makes their detective active, rolls a
@@ -84,6 +116,26 @@ module.exports = {
         for (let k = 0; k < beatsPerTurn; k++) await ctx.act(p, "plays a beat", () => F.playBeat(ctx, p));
       }
     }
+    // The table fights together, then each detective sees to their own sheet, and someone opens
+    // the GM screen (no GM seat: it is a shared view of the party here).
+    await fight(ctx, players);
+    for (const p of players) { await ctx.act(p, "takes the phone", () => F.becomeActive(ctx, p)); await between(ctx, p); }
+    await ctx.act(players[0], "checks the GM screen against the sheets", () => F.gmCheck(ctx, players[0], players.map((x) => x.mem.heroName)));
+    // Session awards from the GM screen, then the rewarded detective spends them.
+    const rewarded = ctx.rng.pick(players);
+    if (await ctx.act(players[0], `awards ${rewarded.mem.heroName} for the session`, () => F.gmReward(ctx, players[0], rewarded.mem.heroName))) {
+      await ctx.act(rewarded, "takes the phone", () => F.becomeActive(ctx, rewarded));
+      await ctx.act(rewarded, "spends the award", () => F.advance(ctx, rewarded));
+    }
+    await ctx.act(players[0], "checks the Kit tabs against the case", () => F.kitCheck(ctx, players[0]));
+    if (ctx.mem.gmTouched) await ctx.act(players[0], "checks the GM's change reached the sheet", async () => {
+      const t = ctx.mem.gmTouched, who = players.find((x) => x.mem.heroName === t.name);
+      if (!who) return;
+      await F.becomeActive(ctx, who);
+      const v = await F.vitals(ctx, who);
+      for (const k of ["health", "resolve"]) if (t[k] !== undefined && v[k] !== t[k]) await ctx.find("consistency", `The GM screen set ${t.name}'s ${k} to ${t[k]}, the sheet shows ${v[k]}`, "", who);
+      ctx.mem.gmTouched = null;
+    });
   },
 
   async finish(ctx) {

@@ -289,7 +289,9 @@ function vitalsSection(ch, commit) {
   const card = el("div", { class: "card vitals" + (sheetPrefs().adjust ? " vitals--adjust" : ""), "data-bot": "sheet-vitals",
     "data-bot-name": ch.name, "data-bot-nature": ch.nature, "data-bot-health": ch.state.health, "data-bot-hmax": hp,
     "data-bot-resolve": ch.state.resolve, "data-bot-rmax": rp, "data-bot-pp": ch.state.promotionPoints, "data-bot-dead": ch.state.dead ? 1 : 0,
-    "data-bot-specialties": (ch.specialties || []).map((x) => x?.key || x).join(","), "data-bot-permloss": ch.state.permanentResolveLoss || 0 },
+    "data-bot-specialties": (ch.specialties || []).map((x) => x?.key || x).join(","), "data-bot-permloss": ch.state.permanentResolveLoss || 0,
+    "data-bot-humanity": ch.state.humanityPoints, "data-bot-chinyen": ch.state.chinyenPoints, "data-bot-shifts": ch.state.shiftsSinceDowntime || 0,
+    "data-bot-limit": downtimeLimitFor(ch), "data-bot-items": (ch.inventory.items || []).length, "data-bot-crits": (ch.state.criticalInjuries || []).length },
     sectionTitle("Vitals"),
     el("div", { class: "vitals__pair" },
       vitalTrack("Health", "health", ch.state.health, hp, "health", commit, ch.id),
@@ -431,7 +433,7 @@ function inventorySection(ch, commit, rerender) {
   const list = el("div", { class: "inv" });
   if (!items.length) list.append(emptyScene("inventory", "empty-scene--sm"), el("p", { class: "muted empty empty--cart" }, "No items."));
   items.forEach((it, i) => {
-    list.append(el("div", { class: "inv__row" },
+    list.append(el("div", { class: "inv__row", "data-bot": "inv-item", "data-bot-name": it.name, "data-bot-key": it.key || "", "data-bot-equipped": it.equipped ? 1 : 0 },
       el("button", { class: "inv__equip" + (it.equipped ? " inv__equip--on" : ""), title: it.equipped ? "Equipped" : "Stowed", "aria-label": "toggle equipped",
         onClick: () => commit((c) => { c.inventory.items[i].equipped = !c.inventory.items[i].equipped; }) }, it.equipped ? "●" : "○"),
       (() => { const w = it.key && [...D.WEAPONS, ...D.EXPLOSIVES].find((x) => x.key === it.key); return w ? weaponArt(w, "inv__art") : null; })(),
@@ -453,7 +455,7 @@ function inventorySection(ch, commit, rerender) {
     const name = await promptModal("Item name", { title: "Add item", okLabel: "Add" });
     if (name && name.trim()) commit((c) => { c.inventory.items.push({ name: name.trim(), equipped: false }); });
   } }, "＋ Add item");
-  const acquire = el("button", { class: "btn btn--sm", onClick: () => acquireGear(ch, commit, rerender) }, "🛒 Acquire gear");
+  const acquire = el("button", { class: "btn btn--sm", "data-bot": "acquire-gear", onClick: () => acquireGear(ch, commit, rerender) }, "🛒 Acquire gear");
   const sell = el("button", { class: "btn btn--sm btn--ghost", onClick: () => sellGear(ch, commit, rerender) }, "¥ Sell an item");
   const attack = el("button", { class: "btn btn--sm btn--roll", onClick: () => openWeaponPicker(ch, rerender) }, "⚔ Roll an attack");
   const armor = equippedArmor(ch);
@@ -485,7 +487,8 @@ function acquireGear(ch, commit, rerender) {
     for (const cat of cats) {
       const group = el("details", { class: "rules__group" }, el("summary", {}, cat));
       for (const item of catalog.filter((i) => i.cat === cat)) {
-        group.append(el("button", { class: "list__row", onClick: () => { close(); chooseSource(ch, item, commit, rerender); } },
+        group.append(el("button", { class: "list__row", "data-bot": "gear-pick", "data-bot-key": item.key, "data-bot-avail": item.avail, "data-bot-cost": R.costOf(item.cost) ?? "",
+          "data-bot-roll": R.needsConnectionsRoll(item.avail) ? 1 : 0, onClick: () => { close(); chooseSource(ch, item, commit, rerender); } },
           el("span", { class: "list__main" }, item.name),
           el("span", { class: "list__sub muted" }, `${item.avail} · cost ${item.cost}`)));
       }
@@ -547,7 +550,7 @@ function chooseSource(ch, item, commit, rerender) {
       b.append(el("p", { class: "muted" }, `${item.avail} · listed cost ${item.cost}${R.costOf(item.cost) === null ? " (Game Runner's call — set it below)" : ""}`));
       b.append(el("div", { class: "field" }, el("label", { class: "field__label" }, "Where from"),
         el("div", { class: "chips" }, ...D.ACQUISITION.sources.map((s) =>
-          el("button", { class: "chip" + (st.source === s.key ? " chip--on" : ""), onClick: () => { st.source = s.key; paint(); } }, s.name)))));
+          el("button", { class: "chip" + (st.source === s.key ? " chip--on" : ""), "data-bot": "gear-source", "data-bot-key": s.key, "data-bot-currency": s.currency, "data-bot-on": st.source === s.key ? 1 : 0, onClick: () => { st.source = s.key; paint(); } }, s.name)))));
       const src = D.ACQUISITION.sources.find((s) => s.key === st.source);
       const pay = st.cost * (st.double ? 2 : 1);
       const have = ch.state[src.currency] || 0;
@@ -600,7 +603,7 @@ function chooseSource(ch, item, commit, rerender) {
                 },
               });
             } }, "⚄ Roll Connections")
-          : el("button", { class: "btn btn--primary", disabled: have < pay || null, onClick: () => {
+          : el("button", { class: "btn btn--primary", disabled: have < pay || null, "data-bot": "gear-buy", "data-bot-pay": pay, "data-bot-currency": src.currency, onClick: () => {
               close();
               commit(buy);
               showToast(`Bought ${item.name} for ${pay} ${src.symbol}.`);
@@ -798,9 +801,9 @@ function recoverySection(ch, commit, rerender) {
   const limit = downtimeLimit(ch);
   card.append(el("div", { class: "muted sheet__note" }, `Shifts since Downtime: ${ch.state.shiftsSinceDowntime || 0} / ${limit} before stress.`));
   const rows = el("div", { class: "rec-actions" });
-  rows.append(el("button", { class: "btn btn--sm", disabled: ch.state.dead || null, onClick: () => downtimeShift(ch, commit, false, rerender) }, "Downtime Shift"));
-  rows.append(el("button", { class: "btn btn--sm", disabled: ch.state.dead || null, onClick: () => downtimeShift(ch, commit, true, rerender) }, "Downtime + medical care"));
-  rows.append(el("button", { class: "btn btn--sm btn--ghost", disabled: ch.state.dead || null, onClick: () => investigationShift(ch, commit, rerender) }, "Investigation Shift"));
+  rows.append(el("button", { class: "btn btn--sm", "data-bot": "downtime-shift", disabled: ch.state.dead || null, onClick: () => downtimeShift(ch, commit, false, rerender) }, "Downtime Shift"));
+  rows.append(el("button", { class: "btn btn--sm", "data-bot": "downtime-care", disabled: ch.state.dead || null, onClick: () => downtimeShift(ch, commit, true, rerender) }, "Downtime + medical care"));
+  rows.append(el("button", { class: "btn btn--sm btn--ghost", "data-bot": "investigation-shift", disabled: ch.state.dead || null, onClick: () => investigationShift(ch, commit, rerender) }, "Investigation Shift"));
   card.append(rows);
   if (isBrokenByDamage(ch) && !ch.state.dead)
     card.append(el("button", { class: "btn btn--sm btn--roll", onClick: () => firstAid(ch, commit, rerender) }, "First Aid (MEDICAL AID) — revive the Broken"));
@@ -884,8 +887,8 @@ function applyHeal(c, h) {
 function advancementSection(ch, commit, rerender) {
   const card = el("div", { class: "card" }, sectionTitle("Advancement"));
   const acts = el("div", { class: "rec-actions" });
-  acts.append(el("button", { class: "btn btn--sm", disabled: (ch.state.promotionPoints < D.SPECIALTY_LEARN_COST_PP) || null, onClick: () => learnSpecialty(ch, commit) }, `Learn specialty (${D.SPECIALTY_LEARN_COST_PP} PP)`));
-  acts.append(el("button", { class: "btn btn--sm", onClick: () => raiseSkill(ch, commit) }, "Raise a skill (Humanity)"));
+  acts.append(el("button", { class: "btn btn--sm", disabled: (ch.state.promotionPoints < D.SPECIALTY_LEARN_COST_PP) || null, "data-bot": "learn-specialty", onClick: () => learnSpecialty(ch, commit) }, `Learn specialty (${D.SPECIALTY_LEARN_COST_PP} PP)`));
+  acts.append(el("button", { class: "btn btn--sm", "data-bot": "raise-skill", onClick: () => raiseSkill(ch, commit) }, "Raise a skill (Humanity)"));
   if (ch.nature === "replicant") acts.append(el("button", { class: "btn btn--sm btn--roll", onClick: () => baselineTest(ch, commit, rerender) }, "Baseline Test (INSIGHT)"));
   card.append(acts);
   card.append(milestoneRow(ch, commit, rerender));
@@ -903,7 +906,7 @@ function learnSpecialty(ch, commit) {
   modal({ title: "Learn a specialty (5 PP)", sheet: true, search: true, render(body, close) {
     body.append(el("p", { class: "muted" }, "Spend 5 Promotion Points (one Downtime Shift at the Training Grounds)."));
     const list = el("div", { class: "picker" });
-    for (const sp of available) list.append(el("button", { class: "list__row", onClick: () => {
+    for (const sp of available) list.append(el("button", { class: "list__row", "data-bot": "specialty-pick", "data-bot-key": sp.key, onClick: () => {
       close();
       commit((c) => { c.state.promotionPoints -= D.SPECIALTY_LEARN_COST_PP; c.state.spent.pp += D.SPECIALTY_LEARN_COST_PP; c.specialties.push(sp.key); reclampVitals(c); (c.advancementLog ||= []).push(`Learned ${sp.name} (−5 PP).`); });
       showToast(`Learned ${sp.name}.`);
@@ -921,7 +924,7 @@ function raiseSkill(ch, commit) {
       if (lv === "A") continue;
       const cost = R.skillIncreaseCost(lv);
       const afford = ch.state.humanityPoints >= cost;
-      list.append(el("button", { class: "list__row", disabled: !afford || null, onClick: () => {
+      list.append(el("button", { class: "list__row", disabled: !afford || null, "data-bot": "skill-raise", "data-bot-key": s.key, "data-bot-level": lv, "data-bot-cost": cost, onClick: () => {
         close();
         commit((c) => { c.state.humanityPoints -= cost; c.state.spent.humanity += cost; c.skills[s.key] = R.stepLevel(c.skills[s.key], +1); reclampVitals(c); (c.advancementLog ||= []).push(`${s.name} ${lv}→${c.skills[s.key]} (−${cost} Humanity).`); });
         showToast(`${s.name} raised to ${R.stepLevel(lv, +1)}.`);

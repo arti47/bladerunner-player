@@ -293,7 +293,7 @@ export function renderBoardPanel(root, ctx) {
       const meter = box.kind === "suspect" ? el("span", { class: "board__meter", role: "meter", "aria-label": `${links.length} of ${H.CLINCHER_CONNECTIONS} connections`,
         "aria-valuemin": "0", "aria-valuemax": String(H.CLINCHER_CONNECTIONS), "aria-valuenow": String(links.length) },
         ...Array.from({ length: H.CLINCHER_CONNECTIONS }, (_, i) => el("span", { class: "board__meter-seg" + (i < links.length ? " board__meter-seg--on" : "") }))) : null;
-      const row = el("div", { class: "board__box board__box--" + box.kind + (b.solvedId === box.id ? " board__box--solved" : ""), dataset: { boxId: box.id } },
+      const row = el("div", { class: "board__box board__box--" + box.kind + (b.solvedId === box.id ? " board__box--solved" : ""), dataset: { boxId: box.id, bot: "board-box", botKind: box.kind, botName: box.name, botLinks: String((box.links || []).length) } },
         el("div", { class: "board__head" },
           el("span", { class: "board__tag" }, label(box)),
           box.kind === "suspect" ? avatar(box.name.split(" — ")[0], "board__avatar") : null,

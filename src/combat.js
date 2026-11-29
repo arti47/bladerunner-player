@@ -62,18 +62,18 @@ export function renderCombat(mount) {
   const controls = el("div", { class: "card" });
   if (state.active) {
     controls.append(el("div", { class: "combat__status" },
-      el("span", { class: "combat__round" }, `Round ${state.round}`),
+      el("span", { class: "combat__round", "data-bot": "combat-status", "data-bot-round": state.round, "data-bot-turn": state.turnIndex ?? 0 }, `Round ${state.round}`),
       el("span", { class: "muted" }, `${state.combatants.length} combatant${state.combatants.length === 1 ? "" : "s"} · act low→high`)));
     controls.append(el("div", { class: "rec-actions" },
-      el("button", { class: "btn btn--primary btn--sm", onClick: () => nextTurn(commit) }, "Next turn ›"),
+      el("button", { class: "btn btn--primary btn--sm", "data-bot": "combat-next", onClick: () => nextTurn(commit) }, "Next turn ›"),
       el("button", { class: "btn btn--sm", onClick: () => commit((s) => drawInitiative(s)) }, "Re-draw initiative")));
   } else {
     controls.append(el("p", { class: "muted" }, "Add combatants, then draw initiative to begin. Surprise/ambush → set a combatant to card #1."));
-    controls.append(el("button", { class: "btn btn--primary btn--sm", disabled: !state.combatants.length || null, onClick: () => commit((s) => drawInitiative(s)) }, "⚄ Draw initiative & begin"));
+    controls.append(el("button", { class: "btn btn--primary btn--sm", "data-bot": "combat-draw", disabled: !state.combatants.length || null, onClick: () => commit((s) => drawInitiative(s)) }, "⚄ Draw initiative & begin"));
   }
   const add = el("div", { class: "rec-actions" });
-  add.append(el("button", { class: "btn btn--sm", onClick: () => addActivePc(commit) }, "＋ Add my character"));
-  add.append(el("button", { class: "btn btn--sm", onClick: () => addNpc(commit) }, "＋ Add adversary"));
+  add.append(el("button", { class: "btn btn--sm", "data-bot": "combat-add-pc", onClick: () => addActivePc(commit) }, "＋ Add my character"));
+  add.append(el("button", { class: "btn btn--sm", "data-bot": "combat-add-npc", onClick: () => addNpc(commit) }, "＋ Add adversary"));
   controls.append(add);
   wrap.append(controls);
 
@@ -93,7 +93,7 @@ export function renderCombat(mount) {
   // Ending the fight is the one irreversible press here — it sits after the
   // combatants, away from Next turn, where it cannot be hit by mistake.
   const endCombat = state.active ? el("div", { class: "combat__end" },
-    el("button", { class: "btn btn--sm btn--danger", onClick: async () => { if (await confirmModal("End combat and clear the tracker?", { title: "End combat", okLabel: "End", danger: true })) { Combat.clear(); renderCombat(mount); } } }, "End combat")) : null;
+    el("button", { class: "btn btn--sm btn--danger", "data-bot": "combat-end", onClick: async () => { if (await confirmModal("End combat and clear the tracker?", { title: "End combat", okLabel: "End", danger: true })) { Combat.clear(); renderCombat(mount); } } }, "End combat")) : null;
   // Turn order at a glance: mini cards in order, the current one lit; tap one
   // to open that row and bring it into view (round 3).
   // The fight as a stage (radical redesign): everyone as a portrait token in
@@ -109,6 +109,7 @@ export function renderCombat(mount) {
       const face = c.kind === "pc" ? portraitPlaceholder(c.name, "fight-token__face") : avatar(c.name, "fight-token__face");
       strip.append(el("button", { class: "init-strip__card fight-token" + (isActor ? " init-strip__card--on" : "") + (c.health <= 0 ? " init-strip__card--down" : "") + (c.kind === "pc" ? " fight-token--pc" : ""),
         role: "listitem", "aria-label": `${c.name} — card ${c.card ?? "none"}${isActor ? ", acting now" : canHit ? `, attack with ${actor.name}` : ""}`,
+        "data-bot": "fight-token", "data-bot-name": c.name, "data-bot-card": c.card ?? "", "data-bot-acting": isActor ? 1 : 0, "data-bot-canhit": canHit ? 1 : 0,
         onClick: () => {
           if (canHit) { rollCombatAttack(actor, commit, { targetId: c.id }); return; }
           openRows.add(c.id); renderCombat(mount); requestAnimationFrame(() => document.querySelector(`.combatant[data-cid="${c.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
@@ -148,7 +149,8 @@ function combatantCard(c, isTurn, commit, open = true, turnIsNew = false) {
   lastHealth.set(c.id, c.health);
   const card = el("div", { class: "card combatant" + (isTurn ? " combatant--turn" : "") + (turnIsNew ? " combatant--turn-new" : "")
     + (broken || dying || c.dead ? " combatant--broken" : "") + (dying ? " combatant--dying" : "") + (hit ? " combatant--hit" : "") + (open ? "" : " combatant--closed"),
-    dataset: { cid: c.id } });
+    dataset: { cid: c.id, bot: "combatant", botName: c.name, botKind: c.kind, botCard: String(c.card ?? ""), botHealth: String(c.health), botHmax: String(c.maxHealth),
+      botDead: c.dead ? "1" : "0", botDying: dying ? "1" : "0", botTurn: isTurn ? "1" : "0", botNature: c.nature || "", botArmor: armorFor(c)?.rating || "" } });
   // The change itself rises off the row once (round 5): "−2" lost, "+1" healed.
   if (was != null && was !== c.health) card.append(el("span", { class: "float-num float-num--" + (c.health < was ? "loss" : "gain"), "aria-hidden": "true" },
     `${c.health < was ? "\u2212" : "+"}${Math.abs(c.health - was)}`));
@@ -216,12 +218,12 @@ function combatantCard(c, isTurn, commit, open = true, turnIsNew = false) {
       `☠ ${inj.injury}${lethalTxt}${inj.stabilized ? " · stabilized" : ""} — ${inj.effect}`));
     if (inj.lethal && !inj.instantKill && !inj.stabilized && !c.dead) {
       card.append(el("div", { class: "rec-actions" },
-        el("button", { class: "btn btn--sm btn--roll", onClick: () => rollCombatDeathProcedure(c, inj, "save", commit) }, "Death save (STAMINA)"),
-        el("button", { class: "btn btn--sm", onClick: () => rollCombatDeathProcedure(c, inj, "stabilize", commit) }, "Stabilize (MEDICAL AID)")));
+        el("button", { class: "btn btn--sm btn--roll", "data-bot": "death-save", "data-bot-name": c.name, onClick: () => rollCombatDeathProcedure(c, inj, "save", commit) }, "Death save (STAMINA)"),
+        el("button", { class: "btn btn--sm", "data-bot": "stabilize", "data-bot-name": c.name, onClick: () => rollCombatDeathProcedure(c, inj, "stabilize", commit) }, "Stabilize (MEDICAL AID)")));
     }
   }
   card.append(el("div", { class: "rec-actions combatant__actions" },
-    el("button", { class: "btn btn--sm btn--roll", onClick: () => rollCombatAttack(c, commit) }, "⚔ Attack"),
+    el("button", { class: "btn btn--sm btn--roll", "data-bot": "combatant-attack", "data-bot-name": c.name, onClick: () => rollCombatAttack(c, commit) }, "⚔ Attack"),
     el("button", { class: "btn btn--sm", onClick: () => rollCombatSkill(c, commit) }, "🎲 Skill")));
   return card;
 }
@@ -327,7 +329,7 @@ function addNpc(commit) {
   modal({ title: "Add adversary", sheet: true, search: true, render(body, close) {
     body.append(el("p", { class: "muted" }, "Typical NPCs from the core bestiary. Add as many as the scene needs."));
     const list = el("div", { class: "picker" });
-    for (const n of NPCS) list.append(el("button", { class: "list__row", onClick: () => {
+    for (const n of NPCS) list.append(el("button", { class: "list__row", "data-bot": "npc-pick", "data-bot-key": n.key, "data-bot-name": n.name, "data-bot-health": n.health, onClick: () => {
       close();
       commit((s) => s.combatants.push({ id: uid(), kind: "npc", npcKey: n.key, name: n.name, nature: n.nature, health: n.health, maxHealth: n.health, card: null }));
       showToast(`${n.name} added.`);

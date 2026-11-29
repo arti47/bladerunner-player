@@ -342,7 +342,7 @@ export function renderSettings(mount) {
   // Grouped inset lists (round 3): one card per group, rows divided inside it.
   const list = (...rows) => el("div", { class: "settings settings-list" }, ...rows);
   const toggles = (g) => TOGGLES.filter((t) => t.group === g).map((t) =>
-    toggleRow(t.label, t.desc, !!Settings.get(t.key), (on) => { Settings.set(t.key, on); showToast(`${t.label} ${on ? "on" : "off"}`); navigate(location.hash.slice(1) || "settings"); }));
+    toggleRow(t.label, t.desc, !!Settings.get(t.key), t.key, (on) => { Settings.set(t.key, on); showToast(`${t.label} ${on ? "on" : "off"}`); navigate(location.hash.slice(1) || "settings"); }));
   bindSyncRerender();
   mount.append(screen("Settings & About",
     group("Interface", list(...toggles("interface"))),
@@ -410,8 +410,9 @@ function textSizeControl() {
     seg);
 }
 const mount = () => document.getElementById("screen");
-function toggleRow(label, desc, checked, onChange) {
-  const input = el("input", { type: "checkbox", class: "switch__input", checked: checked || null });
+function toggleRow(label, desc, checked, key, onChange) {
+  if (typeof key === "function") { onChange = key; key = null; }
+  const input = el("input", { type: "checkbox", class: "switch__input", checked: checked || null, "data-bot": "setting-toggle", "data-bot-key": key, "data-bot-on": checked ? 1 : 0 });
   input.addEventListener("change", () => onChange(input.checked));
   return el("label", { class: "settings__row" },
     el("span", { class: "settings__text" }, el("span", { class: "settings__label" }, label), el("span", { class: "settings__desc muted" }, desc)),

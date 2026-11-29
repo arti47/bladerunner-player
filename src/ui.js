@@ -289,7 +289,7 @@ export function segmentNav({ segments = [], active, onSelect, grid = false } = {
     const on = s.key === active;
     row.append(el("button", {
       class: "segnav__pill" + (on ? " segnav__pill--on" : ""),
-      role: "tab", "aria-selected": on ? "true" : "false",
+      role: "tab", "aria-selected": on ? "true" : "false", "data-bot": "tab", "data-bot-key": s.key, "data-bot-on": on ? 1 : 0,
       // A pill labelled with a term of art still has to say what it is for.
       "aria-label": s.hint ? `${s.label} — ${s.hint}` : null,
       title: s.hint || null,

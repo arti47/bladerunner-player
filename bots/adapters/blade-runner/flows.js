@@ -37,6 +37,7 @@ async function readSheet(ctx, bot) {
   const attrs = Object.fromEntries((await ctx.screen.all("attribute")).map((a) => [a.key, a.level]));
   const skills = Object.fromEntries((await ctx.screen.all("skill")).map((s) => [s.key, { level: s.level, attr: s.attr }]));
   bot.mem.sheet = { name: v.name, nature: v.nature, attrs, skills };
+  bot.mem.specialties = (v.specialties || "").split(",").filter(Boolean);
   await report(ctx, bot, ref.derived({ attrs, nature: v.nature, specialties: (v.specialties || "").split(",").filter(Boolean),
     permLoss: n(v.permloss) || 0, hmax: n(v.hmax), rmax: n(v.rmax), name: v.name }));
   return v;
@@ -234,3 +235,379 @@ async function refereePlayRoll(ctx, bot, r, before) {
 }
 
 module.exports = { wait, nav, dealDetective, readSheet, becomeActive, sheetRoll, openPlay, playBeat, status, report };
+
+// =====================================================================================
+// Beyond the guided case: the combat tracker, the sheet's recovery/advancement/purchases,
+// a chase, the GM screen and the Kit tabs. Same rule: taps and reads through tags only.
+// =====================================================================================
+const faces = (row) => (row && row.faces ? row.faces.split(",").filter(Boolean).map(Number) : []);
+const sizes = (row) => (row && row.sizes ? row.sizes.split(",").filter(Boolean).map(Number) : []);
+async function goMenu(ctx, bot, to) {
+  await nav(ctx, bot, "menu");
+  if (!(await ctx.screen.waitFor("menu-item", { to }, 1500))) { await ctx.find("stall", `The Menu has no ${to}`, "", bot); return false; }
+  const ok = await ctx.need(bot, "menu-item", { where: { to } }, "Menu:");
+  await wait(ctx, 250);
+  return ok;
+}
+const combatants = (ctx) => ctx.screen.all("combatant");
+
+// Set a fight up: this bot's detective (and, at a table, the others) against one or two adversaries.
+async function startFight(ctx, bot, pcs) {
+  if (!(await goMenu(ctx, bot, "combat"))) return false;
+  if (await ctx.screen.has("combat-end")) { await ctx.need(bot, "combat-end", null, "Combat:"); await ctx.need(bot, "dialog-ok", null, "End combat:"); await wait(ctx, 200); }
+  for (const p of pcs) {
+    if (pcs.length > 1) await becomeActive(ctx, p);
+    if (pcs.length > 1) await goMenu(ctx, bot, "combat");
+    await ctx.need(p, "combat-add-pc", null, "Combat:");
+    await wait(ctx, 150);
+  }
+  const howMany = ctx.rng.int(1, 2);
+  const picked = new Set();
+  for (let i = 0; i < howMany; i++) {
+    await ctx.need(bot, "combat-add-npc", null, "Combat:");
+    await wait(ctx, 200);
+    const rows = (await ctx.screen.all("npc-pick")).filter((r) => !picked.has(r.name));
+    const r = ctx.rng.pick(rows);
+    if (!r) { await ctx.find("stall", "The adversary list is empty", "", bot); return false; }
+    picked.add(r.name);
+    await ctx.need(bot, "npc-pick", { where: { key: r.key } }, "Add adversary:");
+    await wait(ctx, 200);
+    const row = (await combatants(ctx)).find((c) => c.name === r.name);
+    if (!row || n(row.health) !== n(r.health)) await ctx.find("consistency", `${r.name} listed with Health ${r.health}, entered the fight with ${row ? row.health : "nothing"}`, "", bot);
+  }
+  await ctx.need(bot, "combat-draw", null, "Combat:");
+  await wait(ctx, 250);
+  const all = await combatants(ctx);
+  await report(ctx, bot, ref.initiative(all.map((c) => n(c.card))));
+  const sortedCards = all.map((c) => n(c.card));
+  if (sortedCards.join() !== [...sortedCards].sort((a, b) => a - b).join()) await ctx.find("rules", `The turn order is not lowest card first: ${sortedCards.join(", ")}`, "", bot);
+  const actor = all.find((c) => c.turn === "1");
+  if (!actor || n(actor.card) !== Math.min(...sortedCards)) await ctx.find("rules", `The lowest card (#${Math.min(...sortedCards)}) should act first, the tracker has ${actor ? actor.name + " #" + actor.card : "no one"} acting`, "", bot);
+  // A PC in the tracker is the sheet's own Health.
+  for (const p of pcs) {
+    const row = all.find((c) => c.name === p.mem.heroName);
+    if (p.mem.lastVitals && row && n(row.health) !== p.mem.lastVitals.health) await ctx.find("consistency", `${p.mem.heroName}: the sheet says Health ${p.mem.lastVitals.health}, the tracker ${row.health}`, "", bot);
+  }
+  ctx.log(bot, `fight: ${all.map((c) => `${c.name} #${c.card}`).join(", ")}`);
+  return true;
+}
+
+// One turn: whoever is acting attacks someone on the other side (if they can), then Next turn.
+async function fightTurn(ctx, bot, pcNames) {
+  const all = await combatants(ctx);
+  const actor = all.find((c) => c.turn === "1");
+  const status = await ctx.screen.read("combat-status");
+  if (!actor || !status) { await ctx.find("stall", "No one is acting in the fight", "", bot); return "stop"; }
+  const foes = all.filter((c) => (actor.kind === "pc" ? c.kind === "npc" : c.kind === "pc") && c.dead !== "1");
+  const standing = (side) => all.filter((c) => c.kind === side && n(c.health) > 0 && c.dead !== "1");
+  if (!standing("npc").length || !standing("pc").length) return "over";
+  if (actor.dead !== "1" && n(actor.health) > 0 && foes.length) {
+    const target = ctx.rng.pick(foes.filter((f) => n(f.health) > 0)) || ctx.rng.pick(foes);
+    await attack(ctx, bot, actor, target, pcNames);
+  } else if (actor.dying === "1" && (await ctx.screen.has("death-save", { name: actor.name }))) {
+    await ctx.need(bot, "death-save", { where: { name: actor.name } }, "Dying:");
+    await wait(ctx, 250);
+    if (await ctx.screen.has("roll-done")) await ctx.need(bot, "roll-done", null, "Death save:");
+    await ctx.screen.closeDialogs(2);
+  }
+  // Next turn: the next card acts; after the last, a new Round.
+  const order = (await combatants(ctx)).map((c) => c.name);
+  const idx = order.indexOf(actor.name);
+  await ctx.need(bot, "combat-next", null, "Combat:");
+  await wait(ctx, 200);
+  const after = await combatants(ctx), st2 = await ctx.screen.read("combat-status");
+  const wantNext = order[(idx + 1) % order.length];
+  const nowActing = after.find((c) => c.turn === "1");
+  if (nowActing && nowActing.name !== wantNext) await ctx.find("rules", `After ${actor.name}, ${wantNext} should act; the tracker has ${nowActing.name}`, "", bot);
+  if (idx === order.length - 1 && n(st2.round) !== n(status.round) + 1) await ctx.find("rules", `After the last card the Round should become ${n(status.round) + 1}, it shows ${st2.round}`, "", bot);
+  return "on";
+}
+
+async function attack(ctx, bot, actor, target, pcNames) {
+  if (!(await ctx.need(bot, "combatant-attack", { where: { name: actor.name } }, "Attack:"))) return;
+  await wait(ctx, 200);
+  const picks = (await ctx.screen.all("weapon-pick")).filter((w) => w.damage !== undefined && w.damage !== "");
+  const armed = picks.filter((w) => w.armed === "1");
+  const pool = armed.length ? armed : picks;
+  const w = ctx.rng.chance(0.25) ? ctx.rng.pick(pool.filter((x) => x.kind === "melee")) || ctx.rng.pick(pool) : ctx.rng.pick(pool.filter((x) => x.kind === "ranged")) || ctx.rng.pick(pool);
+  if (!w) { await ctx.find("stall", `${actor.name} has no weapon to attack with`, "", bot); await ctx.screen.closeDialogs(2); return; }
+  await ctx.need(bot, "weapon-pick", { where: { key: w.key } }, "Weapon:");
+  await wait(ctx, 200);
+  if (w.kind === "melee" && (await ctx.screen.waitFor("melee-target", { name: target.name }, 600))) {
+    await ctx.need(bot, "melee-target", { where: { name: target.name } }, "Close combat:");
+    await wait(ctx, 200);
+  }
+  if (w.kind === "ranged" && (await ctx.screen.has("attack-target", { name: target.name })))
+    await ctx.need(bot, "attack-target", { where: { name: target.name } }, "Target:");
+  const before = Object.fromEntries((await combatants(ctx)).map((c) => [c.name, n(c.health)]));
+  if (!(await ctx.screen.waitFor("attack-go", null, 1500))) {
+    const dlg = await ctx.screen.read("dialog");
+    await ctx.find("stall", `${actor.name} picked ${w.key} (${w.kind}) and got no Attack button`, `dialog: ${dlg ? dlg.title : "none"}`, bot);
+    await ctx.screen.closeDialogs(3); return;
+  }
+  await ctx.need(bot, "attack-go", null, "Attack:");
+  await wait(ctx, 250);
+  const rows = await ctx.screen.all("dice-row");
+  const att = rows.find((r) => r.side === "attack"), def = rows.find((r) => r.side === "defend"), arm = rows.find((r) => r.side === "armor");
+  const armorRead = await ctx.screen.read("armor-roll");
+  const dmgRow = await ctx.screen.read("attack-damage");
+  const crit = await ctx.screen.read("crit-roll");
+  // Killer belongs to the attacker's own sheet — whichever seat plays them.
+  const owner = ctx.bots.find((b) => b.mem.heroName === actor.name);
+  const killer = actor.kind === "pc" && ((owner || bot).mem.specialties || []).includes("killer");
+  const label = `${actor.name} → ${w.key}`;
+  if (w.kind === "ranged") {
+    const o = await ctx.screen.read("roll-outcome");
+    if (!o) { await ctx.find("stall", `${label}: no result`, "", bot); await ctx.screen.closeDialogs(2); return; }
+    await report(ctx, bot, ref.roll({ dice: faces(att).map((f, i) => ({ size: sizes(att)[i], face: f })), succ: n(o.succ), ok: n(o.succ) >= 1, label }));
+    await report(ctx, bot, ref.hit({ kind: "ranged", margin: n(o.succ), attFaces: faces(att), wdamage: n(o.wdamage), critDie: o.critdie, type: o.type,
+      armor: armorRead ? { rating: armorRead.rating, faces: faces(arm), sizes: sizes(arm) } : null, final: dmgRow ? n(dmgRow.final) : (n(o.succ) >= 1 && !armorRead ? null : null),
+      critOffered: !!crit, critDice: crit ? n(crit.ndice) : null, killer, label }));
+  } else {
+    const m = await ctx.screen.read("melee-result");
+    if (!m) { await ctx.find("stall", `${label}: no result`, "", bot); await ctx.screen.closeDialogs(2); return; }
+    const attSucc = ref.succOf, A = faces(att), Dd = faces(def);
+    const margin = m.winner === "defender" ? n(m.def) - n(m.att) : n(m.att) - n(m.def);
+    if (n(m.att) !== A.reduce((s, f) => s + attSucc(f), 0) || n(m.def) !== Dd.reduce((s, f) => s + attSucc(f), 0))
+      await ctx.find("rules", `${label}: the dice make ${A.reduce((s, f) => s + attSucc(f), 0)}–${Dd.reduce((s, f) => s + attSucc(f), 0)}, the app scored ${m.att}–${m.def}`, "", bot);
+    const wantWinner = n(m.att) > n(m.def) ? "attacker" : n(m.def) > n(m.att) ? "defender" : "tie";
+    if (m.winner !== wantWinner) await ctx.find("rules", `${label}: ${m.att}–${m.def} is a ${wantWinner === "tie" ? "tie (no hit)" : wantWinner + " win"}, the app says ${m.winner}`, "", bot);
+    if (m.winner !== "tie")
+      await report(ctx, bot, ref.hit({ kind: "melee", margin: null, attFaces: m.winner === "defender" ? Dd : A, defFaces: m.winner === "defender" ? A : Dd, wdamage: n(m.wdamage),
+        // A crit is the attacker's: two successes over the defender with a Crushing/Piercing weapon.
+        critDie: m.winner === "attacker" ? m.critdie : null, type: m.winner === "attacker" ? m.type : null,
+        armor: armorRead ? { rating: armorRead.rating, faces: faces(arm), sizes: sizes(arm) } : null, final: dmgRow ? n(dmgRow.final) : null,
+        critOffered: !!crit, critDice: crit ? n(crit.ndice) : null, killer, label: `${label} (${margin} over)` }));
+  }
+  // Apply the damage, then check the target's Health.
+  if (dmgRow && (await ctx.screen.has("apply-damage"))) {
+    await ctx.need(bot, "apply-damage", null, "Damage:");
+    await wait(ctx, 200);
+    if (crit && ctx.rng.chance(0.5)) {/* leave the crit unrolled half the time: rolling it is a choice */}
+    await ctx.need(bot, "roll-done", null, "Attack:");
+    await wait(ctx, 200);
+    const after = (await combatants(ctx)).find((c) => c.name === dmgRow.target);
+    if (after) await report(ctx, bot, ref.damageApplied({ before: before[dmgRow.target], dmg: n(dmgRow.final), after: n(after.health), label: `${label} on ${dmgRow.target}` }));
+    if (pcNames.includes(dmgRow.target)) (ctx.mem.pcHits ||= []).push(dmgRow.target);
+    (ctx.mem.story ||= []).push({ kind: "fight", text: `${actor.name} hits ${dmgRow.target} for ${dmgRow.final}.` });
+  } else {
+    await ctx.need(bot, "roll-done", null, "Attack:");
+  }
+  await wait(ctx, 150);
+  await ctx.screen.closeDialogs(2);
+}
+
+async function endFight(ctx, bot) {
+  if (!(await ctx.screen.has("combat-end"))) return;
+  await ctx.need(bot, "combat-end", null, "Combat:");
+  await ctx.need(bot, "dialog-ok", null, "End combat:");
+  await wait(ctx, 200);
+}
+
+// The sheet after a fight: the PC's Health there equals the tracker's last word.
+async function vitals(ctx, bot) {
+  await nav(ctx, bot, "detective");
+  const v = await ctx.screen.read("sheet-vitals");
+  if (!v) return null;
+  const out = { name: v.name, health: n(v.health), hmax: n(v.hmax), resolve: n(v.resolve), rmax: n(v.rmax), pp: n(v.pp), humanity: n(v.humanity),
+    chinyen: n(v.chinyen), shifts: n(v.shifts), limit: n(v.limit), items: n(v.items), nature: v.nature, specialties: (v.specialties || "").split(",").filter(Boolean), dead: v.dead === "1" };
+  bot.mem.lastVitals = out; bot.mem.specialties = out.specialties;
+  return out;
+}
+
+async function rest(ctx, bot, kind) {
+  const before = await vitals(ctx, bot);
+  if (!before || before.dead) return;
+  const tag = kind === "downtime" ? (ctx.rng.chance(0.3) ? "downtime-care" : "downtime-shift") : "investigation-shift";
+  if (!(await ctx.need(bot, tag, null, "Recovery:"))) return;
+  await wait(ctx, 250);
+  // A Shift can owe a death save — answer it like a player would.
+  while (await ctx.screen.has("roll-done")) { await ctx.need(bot, "roll-done", null, "Shift:"); await wait(ctx, 150); }
+  await ctx.screen.closeDialogs(2);
+  const after = await vitals(ctx, bot);
+  if (tag === "investigation-shift") await report(ctx, bot, ref.investigation({ before, after, married: before.specialties.includes("married_to_the_job"), label: `${before.name}: Investigation Shift` }));
+  else await report(ctx, bot, ref.downtime({ before, after, nature: before.nature, care: tag === "downtime-care", hmax: after.hmax, rmax: after.rmax, label: `${before.name}` }));
+  (ctx.mem.story ||= []).push({ kind: "rest", text: `${before.name} takes ${tag.replace(/-/g, " ")}.` });
+  (ctx.mem.stats ||= {}).shifts = (ctx.mem.stats.shifts || 0) + 1;
+}
+
+async function advance(ctx, bot) {
+  const v = await vitals(ctx, bot);
+  if (!v || v.dead) return;
+  if (v.pp >= 5 && (await ctx.screen.has("learn-specialty"))) {
+    await ctx.need(bot, "learn-specialty", null, "Advancement:");
+    await wait(ctx, 200);
+    const pick = ctx.rng.pick(await ctx.screen.all("specialty-pick"));
+    if (pick) {
+      await ctx.need(bot, "specialty-pick", { where: { key: pick.key } }, "Specialty:");
+      await wait(ctx, 200);
+      const a = await vitals(ctx, bot);
+      await report(ctx, bot, ref.specialty({ before: v.pp, after: a.pp, label: `${v.name} learns ${pick.key}` }));
+      if (!a.specialties.includes(pick.key)) await ctx.find("rules", `${v.name} paid for ${pick.key} and does not have it`, "", bot);
+      (ctx.mem.stats ||= {}).specialties = (ctx.mem.stats.specialties || 0) + 1;
+    } else await ctx.screen.closeDialogs(2);
+  }
+  const v2 = await vitals(ctx, bot);
+  if (v2.humanity >= 5 && (await ctx.screen.has("raise-skill"))) {
+    await ctx.need(bot, "raise-skill", null, "Advancement:");
+    await wait(ctx, 200);
+    const rows = (await ctx.screen.all("skill-raise")).filter((r) => !r.disabled);
+    const pick = ctx.rng.pick(rows);
+    if (pick) {
+      await ctx.need(bot, "skill-raise", { where: { key: pick.key } }, "Raise:");
+      await wait(ctx, 200);
+      const a = await vitals(ctx, bot);
+      const to = (await ctx.screen.read("skill", { key: pick.key }))?.level;
+      await report(ctx, bot, ref.skillStep({ from: pick.level, to, cost: n(pick.cost), before: v2.humanity, after: a.humanity, label: `${v2.name} raises ${pick.key}` }));
+      (ctx.mem.stats ||= {}).skillSteps = (ctx.mem.stats.skillSteps || 0) + 1;
+    } else await ctx.screen.closeDialogs(2);
+  }
+}
+
+async function buy(ctx, bot) {
+  const v = await vitals(ctx, bot);
+  if (!v || v.dead) return;
+  if (!(await ctx.need(bot, "acquire-gear", null, "Inventory:"))) return;
+  await wait(ctx, 200);
+  // Every listed item: the roll flag must follow the availability tier.
+  const all = await ctx.page.$$eval('[data-bot="gear-pick"]', (els) => els.map((e) => ({ key: e.dataset.botKey, avail: e.dataset.botAvail, roll: e.dataset.botRoll, cost: e.dataset.botCost })));
+  for (const g of all) await report(ctx, bot, ref.purchaseTier({ avail: g.avail, rollFlag: g.roll === "1", label: g.key }));
+  const affordable = all.filter((g) => g.roll === "0" && g.cost !== "" && Number(g.cost) <= Math.max(v.pp, v.chinyen) && Number(g.cost) > 0);
+  const g = ctx.rng.pick(affordable);
+  if (!g) { await ctx.screen.closeDialogs(2); return; }
+  // Items live in folded groups: open the one holding it.
+  await ctx.page.evaluate((key) => { const b = document.querySelector(`[data-bot="gear-pick"][data-bot-key="${key}"]`); const d = b && b.closest("details"); if (d) d.open = true; }, g.key);
+  await ctx.need(bot, "gear-pick", { where: { key: g.key } }, "Acquire:");
+  await wait(ctx, 200);
+  const src = v.chinyen >= Number(g.cost) ? "market" : "lapd";
+  await ctx.need(bot, "gear-source", { where: { key: src } }, "Acquire:");
+  await wait(ctx, 120);
+  const b = await ctx.screen.read("gear-buy");
+  if (!b) { await ctx.find("stall", `${g.key}: no way to buy it`, "", bot); await ctx.screen.closeDialogs(2); return; }
+  if (b.disabled) { await ctx.screen.closeDialogs(2); return; }
+  await ctx.need(bot, "gear-buy", null, "Acquire:");
+  await wait(ctx, 250);
+  const a = await vitals(ctx, bot);
+  const cur = b.currency === "promotionPoints" ? "pp" : "chinyen";
+  if (a[cur] !== v[cur] - n(b.pay)) await ctx.find("rules", `Bought ${g.key} for ${b.pay}: ${cur} should go ${v[cur]} → ${v[cur] - n(b.pay)}, the sheet shows ${a[cur]}`, "", bot);
+  if (a.items !== v.items + 1) await ctx.find("rules", `Bought ${g.key}: the inventory should grow by one, it went ${v.items} → ${a.items}`, "", bot);
+  (ctx.mem.stats ||= {}).purchases = (ctx.mem.stats.purchases || 0) + 1;
+}
+
+async function chase(ctx, bot) {
+  if (!(await goMenu(ctx, bot, "combat"))) return;
+  if (await ctx.screen.has("chase-end")) { await ctx.need(bot, "chase-end", null, "Chase:"); await wait(ctx, 150); }
+  await ctx.need(bot, "chase-setup", null, "Chase:");
+  await wait(ctx, 120);
+  await ctx.need(bot, "chase-env", { where: { key: "foot" } }, "Chase:");
+  const start = ctx.rng.int(1, 3);
+  await ctx.need(bot, "chase-dist", { where: { idx: String(start) } }, "Chase:");
+  await ctx.need(bot, "chase-start", null, "Chase:");
+  await wait(ctx, 200);
+  for (let round = 0; round < 6; round++) {
+    const st = await ctx.screen.read("chase-status");
+    if (!st) { await ctx.find("stall", "The chase did not start", "", bot); return; }
+    for (const side of ["prey", "pursuer"]) {
+      const opts = await ctx.screen.all("chase-maneuver", { side });
+      const m = ctx.rng.pick(opts);
+      if (m) await ctx.need(bot, "chase-maneuver", { where: { side, name: m.name } }, "Maneuver:");
+    }
+    await ctx.need(bot, "chase-obstacle", null, "Chase:");
+    await wait(ctx, 150);
+    const o = await ctx.screen.read("chase-status");
+    await report(ctx, bot, ref.obstacle({ roll: n(o.obstacleRoll), die: n(o.obstacleDie) }));
+    const closer = ctx.rng.chance(0.5);
+    const d0 = n(o.dist);
+    await ctx.need(bot, closer ? "chase-closer" : "chase-farther", null, "Chase:");
+    await wait(ctx, 150);
+    const s2 = await ctx.screen.read("chase-status");
+    const want = closer ? Math.max(-1, d0 - 1) : Math.min(n(o.ranges), d0 + 1);
+    if (n(s2.dist) !== want) await ctx.find("rules", `Distance ${d0} moved ${closer ? "closer" : "farther"} should be ${want}, the chase shows ${s2.dist}`, "", bot);
+    const caught = await ctx.screen.has("chase-caught");
+    if ((n(s2.dist) <= 0) !== caught) await ctx.find("rules", `At distance ${s2.dist} the prey is ${n(s2.dist) <= 0 ? "caught (Engaged)" : "not caught"}, the card ${caught ? "says caught" : "does not"}`, "", bot);
+    if (n(s2.dist) <= 0 || n(s2.dist) >= n(o.ranges)) { (ctx.mem.story ||= []).push({ kind: "chase", text: n(s2.dist) <= 0 ? "The chase ends: caught." : "The chase ends: they got away." }); break; }
+    await ctx.need(bot, "chase-next", null, "Chase:");
+    await wait(ctx, 150);
+  }
+  await ctx.need(bot, "chase-end", null, "Chase:");
+  (ctx.mem.stats ||= {}).chases = (ctx.mem.stats.chases || 0) + 1;
+}
+
+// The GM screen: turned on in Settings, its party panel must agree with every sheet, and its
+// −1/+1 must land on the sheet within the track.
+async function gmCheck(ctx, bot, names) {
+  if (!(await goMenu(ctx, bot, "settings"))) return;
+  const t = await ctx.screen.read("setting-toggle", { key: "gm" });
+  if (!t) { await ctx.find("stall", "Settings has no GM screen switch", "", bot); return; }
+  if (t.on !== "1") { await ctx.screen.tap("setting-toggle", { where: { key: "gm" } }); await wait(ctx, 300); }
+  if (!(await goMenu(ctx, bot, "gm"))) return;
+  if (!(await ctx.screen.has("tab", { key: "play" }))) { await ctx.find("stall", "The GM screen has no Play tab", "", bot); return; }
+  await ctx.need(bot, "tab", { where: { key: "play" } }, "GM:");
+  await wait(ctx, 200);
+  const rows = await ctx.screen.all("gm-party");
+  for (const name of names) if (!rows.find((r) => r.name === name)) await ctx.find("consistency", `${name} is missing from the GM party panel`, "", bot);
+  const who = ctx.rng.pick(rows);
+  if (!who) return;
+  const act = ctx.rng.pick(["hp-down", "hp-up", "res-down", "res-up"]);
+  await ctx.need(bot, "gm-adjust", { where: { name: who.name, act } }, "GM:");
+  await wait(ctx, 200);
+  const after = (await ctx.screen.all("gm-party")).find((r) => r.name === who.name);
+  const track = act.startsWith("hp") ? ["health", "hmax"] : ["resolve", "rmax"];
+  const want = act.endsWith("down") ? Math.max(0, n(who[track[0]]) - 1) : Math.min(n(who[track[1]]), n(who[track[0]]) + 1);
+  if (n(after[track[0]]) !== want) await ctx.find("rules", `GM ${act} on ${who.name}: ${track[0]} should be ${want}, the panel shows ${after[track[0]]}`, "", bot);
+  ctx.mem.gmTouched = { name: who.name, [track[0]]: n(after[track[0]]) };
+  (ctx.mem.stats ||= {}).gm = (ctx.mem.stats.gm || 0) + 1;
+}
+
+// The Kit tabs drive the same case: every suspect ▶ Play is following is a lead on Leads at the
+// same rating, and every find sits on the Case Board.
+async function kitCheck(ctx, bot) {
+  if (!(await openPlay(ctx, bot))) return;
+  const card = await ctx.screen.read("play-card");
+  if (!card) return;
+  const sus = (card.suspectList || "").split("|").filter(Boolean).map((x) => { const [name, die] = x.split("="); return { name, die }; });
+  const clues = n(card.clues) || 0;
+  // Open the Kit, then Leads and Board.
+  if (await ctx.screen.has("tab", { key: "leads" })) await ctx.need(bot, "tab", { where: { key: "leads" } }, "Kit:");
+  else {
+    await ctx.page.evaluate(() => document.querySelector(".vn__kit:not(.vn__book)")?.click());
+    await wait(ctx, 250);
+    if (!(await ctx.screen.waitFor("tab", { key: "leads" }, 1500))) { await ctx.find("stall", "The Kit did not open the Solo tabs", "", bot); return; }
+    await ctx.need(bot, "tab", { where: { key: "leads" } }, "Kit:");
+  }
+  await wait(ctx, 200);
+  const leads = await ctx.screen.all("lead");
+  for (const s of sus) {
+    const l = leads.find((x) => x.theory === `${s.name} did it`);
+    if (!l) await ctx.find("consistency", `▶ Play follows ${s.name}, Leads has no hypothesis for them`, "", bot);
+    else if (l.die !== s.die) await ctx.find("consistency", `${s.name}: ▶ Play rates the hunch ${s.die}, Leads ${l.die}`, "", bot);
+  }
+  await ctx.need(bot, "tab", { where: { key: "board" } }, "Kit:");
+  await wait(ctx, 200);
+  const boxes = await ctx.screen.all("board-box");
+  const want = Math.min(20, sus.length + clues);
+  if (boxes.length < want) await ctx.find("consistency", `▶ Play has ${sus.length} suspects and ${clues} clues; the Case Board holds ${boxes.length} boxes`, "", bot);
+  await ctx.need(bot, "tab", { where: { key: "play" } }, "Kit:");
+  await wait(ctx, 150);
+  (ctx.mem.stats ||= {}).kit = (ctx.mem.stats.kit || 0) + 1;
+}
+
+// The GM hands out session awards (Rewards…): +5 Promotion and +5 Humanity to one detective, so
+// the advancement costs can be spent and refereed.
+async function gmReward(ctx, bot, name) {
+  if (!(await goMenu(ctx, bot, "gm"))) return false;
+  await ctx.need(bot, "tab", { where: { key: "play" } }, "GM:");
+  await wait(ctx, 150);
+  const before = (await ctx.screen.all("gm-party")).find((r) => r.name === name);
+  if (!before) return false;
+  await ctx.need(bot, "gm-adjust", { where: { name, act: "rewards" } }, "GM:");
+  await wait(ctx, 150);
+  for (let i = 0; i < 5; i++) { await ctx.need(bot, "reward", { where: { key: "promotionPoints", dir: "up" } }, "Rewards:"); await ctx.need(bot, "reward", { where: { key: "humanityPoints", dir: "up" } }, "Rewards:"); }
+  await ctx.need(bot, "roll-done", null, "Rewards:");
+  await wait(ctx, 200);
+  const after = (await ctx.screen.all("gm-party")).find((r) => r.name === name);
+  if (n(after.pp) !== n(before.pp) + 5) await ctx.find("consistency", `Five Promotion awards took ${name} from ${before.pp} to ${after.pp}`, "", bot);
+  return true;
+}
+
+module.exports = Object.assign(module.exports, { goMenu, gmReward, startFight, fightTurn, endFight, vitals, rest, advance, buy, chase, gmCheck, kitCheck });
