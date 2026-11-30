@@ -6,8 +6,8 @@
      p2-table  — two Blade Runners on one device, GM-less: each seat makes their own detective,
                  then the phone passes round — the seat makes their detective active in Files,
                  rolls on their own sheet, and takes the next beat of the shared solo case.
-   A phone each is not offered: play-bots' stand-in Firebase speaks the v8/compat SDK and this app
-   uses the modular v10 SDK, so every run here is one device with Firebase blocked.            */
+   A phone each is not built yet (play-bots 1.1.0 can stand in for the modular SDK this app uses),
+   so every run here is one device with Firebase blocked.                                      */
 const F = require("./flows");
 const ref = require("./referee");
 const n = ref.num;
