@@ -202,3 +202,90 @@ module.exports.skillStep = skillStep;
 module.exports.specialty = specialty;
 module.exports.purchaseTier = purchaseTier;
 module.exports.obstacle = obstacle;
+
+// ---- The tour's rules: creation, criticals, death, opposed rolls, the black market, Replicants ----
+//   Creation (Ch02, §3.5): attributes start at C, skills at D. Years on the Force gives the increases:
+//   Rookie +4 attribute / +8 skill / 0 specialties / Promotion D3 / Chinyen −1; Seasoned +3/+10/1/D6/0;
+//   Veteran +2/+12/2/D8/+1; Old-Timer +1/+14/3/D10/+2. A Replicant is always a Rookie, gets one more
+//   attribute increase (Strength or Agility), and starts with 1 fewer Promotion and Chinyen (min 0).
+//   One attribute may drop C→D for one more increase.
+//   Critical injuries (§3.7): Crushing 12 and Piercing 8, 10, 12 kill outright.
+//   A death save is a STAMINA roll: failure kills. Stabilizing (MEDICAL AID) succeeds on 1 success.
+//   Opposed rolls (§3.4): the most successes wins; a tie goes to the side being opposed.
+//   Selling (§3.11): half the Cost, rounded up.
+//   A Replicant revealed (§3.5): max Health +2, max Resolve −2; every push costs stress.
+//   Baseline Test (§3.10): INSIGHT; pass = +1 Promotion; fail = +1 Humanity, −1 Promotion (min 0)
+//   and the next step of warning → recalibration (−1 max Resolve, stress healed) → retirement.
+//   Broken by stress (§3.8): one Empathy die on the critical stress table; a 1 also costs 1 max
+//   Resolve for good. First Aid heals 1 Health per success.
+const YEARS = { rookie: [4, 8, 0, 3, -1], seasoned: [3, 10, 1, 6, 0], veteran: [2, 12, 2, 8, 1], oldtimer: [1, 14, 3, 10, 2] };
+const LV = { D: -1, C: 0, B: 1, A: 2 };
+const SLV = { D: 0, C: 1, B: 2, A: 3 };
+function creation({ years, nature, attrs, skills, specialties, pp, label }) {
+  const out = [], y = YEARS[years];
+  if (!y) return [R(`${label}: unknown Years on the Force "${years}"`)];
+  if (nature === "replicant" && years !== "rookie") out.push(R(`${label}: a Replicant is always a Rookie, this one is ${years}`));
+  const aBudget = y[0] + (nature === "replicant" ? 1 : 0);
+  const aUsed = Object.values(attrs).reduce((s, l) => s + LV[l], 0);
+  const below = Object.values(attrs).filter((l) => l === "D").length;
+  if (aUsed !== aBudget) out.push(R(`${label}: ${years}${nature === "replicant" ? " Replicant" : ""} spends ${aBudget} attribute increase${aBudget === 1 ? "" : "s"}, the sheet shows ${aUsed} (${Object.entries(attrs).map(([k, v]) => k + " " + v).join(", ")})`));
+  if (below > 1) out.push(R(`${label}: only one attribute may drop to D, ${below} did`));
+  const sUsed = Object.values(skills).reduce((s, l) => s + SLV[l], 0);
+  if (sUsed !== y[1]) out.push(R(`${label}: ${years} spends ${y[1]} skill increases, the sheet shows ${sUsed}`));
+  if (specialties.length !== y[2]) out.push(R(`${label}: ${years} starts with ${y[2]} specialt${y[2] === 1 ? "y" : "ies"}, the sheet has ${specialties.length}`));
+  const ppMax = y[3] + (nature === "replicant" ? -1 : 0);
+  if (pp !== null && !(pp >= 0 && pp <= ppMax)) out.push(R(`${label}: starting Promotion is D${y[3]}${nature === "replicant" ? " − 1" : ""}, so 0–${ppMax}; the sheet shows ${pp}`));
+  return out;
+}
+function critEntry({ type, roll, instant, dead, label }) {
+  const out = [];
+  const want = type === "crushing" ? roll === 12 : type === "piercing" ? [8, 10, 12].includes(roll) : false;
+  if (want !== instant) out.push(R(`${label}: ${type} ${roll} ${want ? "kills outright" : "is not an instant kill"}, the app marks it ${instant ? "instant" : "not instant"}`));
+  if (instant && !dead) out.push(R(`${label}: an instant-kill injury and the character is still alive`));
+  return out;
+}
+function deathSave({ succ, dead, label }) {
+  return (succ >= 1) === !dead ? [] : [R(`${label}: a death save with ${succ} success${succ === 1 ? "" : "es"} ${succ >= 1 ? "is survived" : "kills"}, the app has them ${dead ? "dead" : "alive"}`)];
+}
+function opposed({ mine, theirs, winner, label }) {
+  const want = mine > theirs ? "initiator" : "opposed";
+  return want === winner ? [] : [R(`${label}: ${mine}–${theirs} — ${mine > theirs ? "the initiator wins" : mine === theirs ? "a tie goes to the side being opposed" : "the opposed side wins"}, the app gives it to the ${winner}`)];
+}
+function sell({ cost, got, label }) {
+  const want = Math.ceil(cost / 2);
+  return got === want ? [] : [R(`${label}: selling pays half the Cost rounded up (${cost} → ${want}), the app paid ${got}`)];
+}
+function reveal({ before, after, label }) {
+  const out = [];
+  if (after.nature !== "replicant") out.push(R(`${label}: after the reveal the sheet still says ${after.nature}`));
+  if (after.hmax !== before.hmax + 2) out.push(R(`${label}: max Health should go ${before.hmax} → ${before.hmax + 2}, it shows ${after.hmax}`));
+  if (after.rmax !== Math.max(0, before.rmax - 2)) out.push(R(`${label}: max Resolve should go ${before.rmax} → ${Math.max(0, before.rmax - 2)}, it shows ${after.rmax}`));
+  return out;
+}
+function baseline({ succ, before, after, label }) {
+  const out = [];
+  if (succ >= 1) {
+    if (after.pp !== before.pp + 1) out.push(R(`${label}: a pass is +1 Promotion (${before.pp} → ${before.pp + 1}), the sheet shows ${after.pp}`));
+    if (after.baselinefails !== 0) out.push(R(`${label}: a pass clears the failures, the sheet counts ${after.baselinefails}`));
+    return out;
+  }
+  const fails = before.baselinefails + 1;
+  if (after.baselinefails !== fails) out.push(R(`${label}: failure #${fails}, the sheet counts ${after.baselinefails}`));
+  if (after.humanity !== before.humanity + 1) out.push(R(`${label}: a failure is +1 Humanity (${before.humanity} → ${before.humanity + 1}), the sheet shows ${after.humanity}`));
+  if (after.pp !== Math.max(0, before.pp - 1)) out.push(R(`${label}: a failure is −1 Promotion (min 0), the sheet shows ${after.pp}`));
+  if (fails === 2 && after.permloss !== before.permloss + 1) out.push(R(`${label}: the second failure (recalibration) costs 1 max Resolve for good`));
+  if (fails === 2 && after.dead !== "1" && after.resolve !== after.rmax) out.push(R(`${label}: recalibration heals all stress (Resolve ${after.resolve}/${after.rmax})`));
+  if (fails >= 3 && after.dead !== "1") out.push(R(`${label}: the third failure retires the Replicant, they are still serving`));
+  return out;
+}
+function critStress({ face, size, before, after, label }) {
+  const out = [];
+  if (!(face >= 1 && face <= size)) out.push(R(`${label}: a d${size} showed ${face}`));
+  if ((after.permloss - before.permloss) !== (face === 1 ? 1 : 0)) out.push(R(`${label}: ${face === 1 ? "a 1 costs 1 max Resolve for good" : "only a 1 costs max Resolve"}, the loss went ${before.permloss} → ${after.permloss}`));
+  return out;
+}
+function firstAid({ succ, before, after, hmax, label }) {
+  const want = Math.min(hmax, before + succ);
+  return after === want ? [] : [R(`${label}: First Aid heals 1 per success (${before} + ${succ} → ${want}), the sheet shows ${after}`)];
+}
+Object.assign(module.exports, { creation, critEntry, deathSave, opposed, sell, reveal, baseline, critStress, firstAid, YEARS });

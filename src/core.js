@@ -92,6 +92,12 @@ export function el(tag, attrs = {}, ...children) {
     if (plain) node.append(document.createTextNode(stripGlyphs(s)));
     else node.append(...labelNodes(s));
   }
+  // The play bots press buttons by what they say (data-bot-label: the spoken
+  // name, else the visible label, glyphs removed). Invisible to players.
+  if (tag === "button" && !node.dataset.botLabel) {
+    const l = node.getAttribute("aria-label") || node.textContent;
+    if (l) node.dataset.botLabel = stripGlyphs(l).replace(/\s+/g, " ").trim();
+  }
   return node;
 }
 export const $ = (sel, root = document) => root.querySelector(sel);

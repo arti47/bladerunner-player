@@ -137,7 +137,8 @@ export function renderChaseCard(rerender) {
     const vcard = el("div", { class: "field" }, el("label", { class: "field__label" }, "Vehicles"));
     for (const [side, label] of SIDES) {
       const v = vehicle(st.vehicles?.[side]);
-      const row = el("div", { class: "chase-veh" });
+      const row = el("div", { class: "chase-veh", "data-bot": "chase-veh", "data-bot-side": side, "data-bot-vehicle": v?.key || "", "data-bot-man": v?.maneuverability || "",
+        "data-bot-hull": v ? (st.hull?.[side] ?? v.hull) : "", "data-bot-hmax": v?.hull ?? "", "data-bot-npc": st.npcSide?.[side] ? 1 : 0, "data-bot-level": st.npcLevel?.[side] || S.NPC_SKILL_DEFAULT });
       const sel = el("select", { class: "input roll-select", "aria-label": `${label} vehicle` });
       sel.append(el("option", { value: "" }, `${label}: on foot / unstated`));
       for (const opt of D.VEHICLES) sel.append(el("option", { value: opt.key, selected: opt.key === st.vehicles?.[side] || null }, opt.name));
@@ -150,9 +151,9 @@ export function renderChaseCard(rerender) {
       // Who is behind the wheel: your character, or somebody the dice run?
       const isNpc = !!st.npcSide?.[side];
       const who = el("div", { class: "chips" },
-        el("button", { class: "chip" + (!isNpc ? " chip--on" : ""),
+        el("button", { class: "chip" + (!isNpc ? " chip--on" : ""), "data-bot": "chase-who", "data-bot-side": side, "data-bot-who": "pc",
           onClick: () => commit((x) => { x.npcSide = { ...(x.npcSide || {}), [side]: false }; }) }, "Your character"),
-        el("button", { class: "chip" + (isNpc ? " chip--on" : ""),
+        el("button", { class: "chip" + (isNpc ? " chip--on" : ""), "data-bot": "chase-who", "data-bot-side": side, "data-bot-who": "npc",
           onClick: () => commit((x) => { x.npcSide = { ...(x.npcSide || {}), [side]: true }; }) }, "An NPC"));
       row.append(who);
       if (isNpc) {
@@ -182,8 +183,8 @@ export function renderChaseCard(rerender) {
         row.append(el("div", { class: "rec-actions" },
           el("button", { class: "btn btn--sm btn--ghost", onClick: () => bump(-1), "aria-label": `${label} hull down` }, "− Hull"),
           el("button", { class: "btn btn--sm btn--ghost", onClick: () => bump(+1), "aria-label": `${label} hull up` }, "＋ Hull"),
-          el("button", { class: "btn btn--sm btn--roll", disabled: wrecked || null, onClick: () => driveRoll(v, side) }, "🎲 Driving"),
-          el("button", { class: "btn btn--sm btn--roll", disabled: wrecked || null, onClick: () => vehicleWeapon(side, v) }, "⚔ Vehicle weapon")));
+          el("button", { class: "btn btn--sm btn--roll", disabled: wrecked || null, "data-bot": "chase-drive", "data-bot-side": side, onClick: () => driveRoll(v, side) }, "🎲 Driving"),
+          el("button", { class: "btn btn--sm btn--roll", disabled: wrecked || null, "data-bot": "chase-vweapon", "data-bot-side": side, onClick: () => vehicleWeapon(side, v) }, "⚔ Vehicle weapon")));
       }
       vcard.append(row);
     }
@@ -245,7 +246,7 @@ export function renderChaseCard(rerender) {
       render(body, close) {
         const list = el("div", { class: "picker" });
         for (const w of D.VEHICLE_WEAPONS) {
-          list.append(el("button", { class: "picker__row picker__row--btn", onClick: () => {
+          list.append(el("button", { class: "picker__row picker__row--btn", "data-bot": "vweapon-pick", "data-bot-key": w.key, "data-bot-damage": typeof w.damage === "number" ? w.damage : "", onClick: () => {
             close();
             if (typeof w.damage !== "number") { showToast(`${w.name}: ${w.note || "no direct damage"}`, { timeout: 5000 }); return; }
             proceduralRoll(ch, {
@@ -280,7 +281,7 @@ export function renderChaseCard(rerender) {
     modal({ title: `NPC ${side} — open fire`, render(body, close) {
       const list = el("div", { class: "picker" });
       for (const w of D.VEHICLE_WEAPONS) {
-        list.append(el("button", { class: "picker__row picker__row--btn", onClick: () => {
+        list.append(el("button", { class: "picker__row picker__row--btn", "data-bot": "vweapon-pick", "data-bot-key": w.key, "data-bot-damage": typeof w.damage === "number" ? w.damage : "", onClick: () => {
           close();
           if (typeof w.damage !== "number") { showToast(`${w.name}: ${w.note || "no direct damage"}`, { timeout: 5000 }); return; }
           const lvName = st.npcLevel?.[side] || S.NPC_SKILL_DEFAULT;

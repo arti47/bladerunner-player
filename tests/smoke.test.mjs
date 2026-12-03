@@ -4959,3 +4959,120 @@ test("radical redesign: four destinations, the scene is the screen, a map to tra
   assert.deepEqual(errs, []);
   await ctx.close();
 });
+
+// Walkthrough audit (2026-12-03): First Aid was rolled with the Broken character's own dice, but a
+// Broken character cannot act or roll (§3.6) — the roll is someone else's MEDICAL AID (§3.8).
+test("first aid on a Broken character is rolled by someone else (another detective or an NPC)", async (t) => {
+  if (unavailable) return t.skip(unavailable);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await ctx.newPage();
+  await p.route("**", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+  const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(`${base}/index.html#home`, { waitUntil: "load" });
+  const ids = await p.evaluate(async () => {
+    localStorage.clear();
+    localStorage.setItem("brp:settings", JSON.stringify({ theme: "dark" }));
+    const { Store } = await import("/src/store.js");
+    const { normalizeCharacter } = await import("/src/derived.js");
+    const medic = Store.save(normalizeCharacter({ name: "Medic", nature: "human", archetype: "analyst", years: "seasoned", skills: { medical_aid: "A" } }));
+    const hurt = normalizeCharacter({ name: "Hurt", nature: "human", archetype: "enforcer", years: "seasoned" });
+    hurt.state.health = 0;
+    const h = Store.save(hurt);
+    Store.setActiveId(h.id);
+    return { medic: medic.id, hurt: h.id };
+  });
+  await p.goto(`${base}/index.html?fa1#sheet`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  await p.locator('button[data-bot-label^="First Aid"]').first().click(); await p.waitForTimeout(250);
+  assert.equal(await p.locator('[data-bot="dialog"]').getAttribute("data-bot-title"), "First Aid — who helps?");
+  assert.equal(await p.locator('[data-bot="aid-helper"]').count(), 1, "the other detective on the device is offered");
+  // The NPC: Competent rolls d8 + d8 and nothing is pushable.
+  await p.locator('[data-bot="aid-npc"]').click(); await p.waitForTimeout(200);
+  await p.locator('[data-bot="dialog"] button[data-bot-label="Roll"]').click(); await p.waitForTimeout(250);
+  const sizes = await p.$$eval('[data-bot="dialog"] [data-bot="die"]', (d) => d.map((x) => +x.dataset.botSize));
+  assert.deepEqual(sizes, [8, 8]);
+  assert.equal(await p.locator('[data-bot="dialog"] [data-bot="roll-push"]').count(), 0, "an NPC roll is never pushed");
+  const succ = await p.$eval('[data-bot="dialog"] [data-bot="roll-outcome"]', (e) => +e.dataset.botSucc);
+  await p.locator('[data-bot="dialog"] button[data-bot-label="Apply result"]').click(); await p.waitForTimeout(250);
+  const hp = await p.evaluate(async (id) => (await import("/src/store.js")).Store.get(id).state.health, ids.hurt);
+  assert.equal(hp, Math.min(succ, 5), "1 Health per success");
+  // Another detective helps: the roll uses the medic's Medical Aid (A → a d12 among the dice).
+  if (hp === 0) {
+    await p.locator('button[data-bot-label^="First Aid"]').first().click(); await p.waitForTimeout(250);
+    await p.locator('[data-bot="aid-helper"]').click(); await p.waitForTimeout(250);
+    assert.match(await p.locator('[data-bot="dialog"]').textContent(), /d12/, "the medic's own dice");
+  }
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
+
+// Walkthrough audit (2026-12-03): a clincher on a full board (20 boxes) tried to add its clue,
+// got no box back and threw. It now names a suspect straight off the matrix roll.
+test("case board: a clincher on a full board names a suspect instead of throwing", async (t) => {
+  if (unavailable) return t.skip(unavailable);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await ctx.newPage();
+  await p.route("**", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+  const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(`${base}/index.html#home`, { waitUntil: "load" });
+  await p.evaluate(async () => {
+    localStorage.clear();
+    localStorage.setItem("brp:settings", JSON.stringify({ theme: "dark", solo: true, veteran: true }));
+    const { Store } = await import("/src/store.js");
+    const { normalizeCharacter } = await import("/src/derived.js");
+    Store.setActiveId(Store.save(normalizeCharacter({ name: "Kaz", nature: "human", archetype: "analyst", years: "seasoned" })).id);
+    const boxes = Array.from({ length: 20 }, (_, i) => ({ id: "b" + i, n: i + 1, kind: i % 2 ? "suspect" : "clue", name: "Box " + (i + 1), detail: "", links: [] }));
+    localStorage.setItem("brp:board", JSON.stringify({ boxes, nextN: 21, checks: 1, solvedId: null }));
+    localStorage.setItem("brp:solo", JSON.stringify({ introSeen: true, panel: "board", scratchpad: "", hypotheses: [], caseOpen: { no: 1, title: "Neon", opened: Date.now(), openStats: { pp: 0, humanity: 0 } } }));
+  });
+  await p.goto(`${base}/index.html?fb1#solo`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  await p.evaluate(() => { Math.random = () => 0.999; });
+  await p.locator('button[data-bot-label="Discovery Check"]').first().click(); await p.waitForTimeout(300);
+  const r = await p.$$eval('[data-bot="result"]', (els) => els.map((e) => e.dataset.botTitle + " | " + e.textContent).join("\n"));
+  assert.match(r, /100 \+ boxes = 120/);
+  assert.match(r, /clincher/i);
+  assert.ok(await p.evaluate(() => JSON.parse(localStorage.getItem("brp:board")).solvedId), "a suspect is named");
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
+
+// Walkthrough audit (2026-12-03): a Broken character (or combatant) stabilized their own lethal
+// wound — with no disadvantage. A Broken patient cannot roll; someone else treats them (§3.6, §3.7).
+test("stabilize: a Broken patient is treated by someone else, on the sheet and in the tracker", async (t) => {
+  if (unavailable) return t.skip(unavailable);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await ctx.newPage();
+  await p.route("**", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+  const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(`${base}/index.html#home`, { waitUntil: "load" });
+  await p.evaluate(async () => {
+    localStorage.clear();
+    localStorage.setItem("brp:settings", JSON.stringify({ theme: "dark" }));
+    const { Store } = await import("/src/store.js");
+    const { normalizeCharacter } = await import("/src/derived.js");
+    const hurt = normalizeCharacter({ name: "Hurt", nature: "human", archetype: "enforcer", years: "seasoned" });
+    hurt.state.health = 0;
+    hurt.state.criticalInjuries = [{ id: "i1", injury: "Gut shot", type: "piercing", roll: 5, lethal: true, deathSave: "round", instantKill: false, healing: "D6", effect: "x", disadvantage: [], stabilized: false }];
+    Store.setActiveId(Store.save(hurt).id);
+  });
+  await p.goto(`${base}/index.html?st1#sheet`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  await p.locator('button[data-bot-label="Stabilize (MEDICAL AID)"]').first().click(); await p.waitForTimeout(250);
+  assert.equal(await p.locator('[data-bot="dialog"]').getAttribute("data-bot-title"), "Stabilize — who helps?");
+  await p.locator('[data-bot="aid-npc"]').click(); await p.waitForTimeout(200);
+  await p.locator('[data-bot="dialog"] button[data-bot-label="Roll"]').click(); await p.waitForTimeout(200);
+  assert.deepEqual(await p.$$eval('[data-bot="dialog"] [data-bot="die"]', (d) => d.map((x) => +x.dataset.botSize)), [8, 8], "the NPC's dice, not the patient's");
+  await p.keyboard.press("Escape");
+  // The tracker: a Broken NPC is not offered as their own treater.
+  await p.evaluate(() => {
+    localStorage.setItem("brp:combat", JSON.stringify({ active: true, round: 1, turnIndex: 0, combatants: [
+      { id: "n1", kind: "npc", npcKey: "street_thug", name: "Street Thug", nature: "human", health: 0, maxHealth: 5, card: 2, conditions: {},
+        criticalInjuries: [{ id: "c1", injury: "Gut shot", type: "piercing", roll: 5, lethal: true, deathSave: "round", instantKill: false, healing: "D6", effect: "x", disadvantage: [], stabilized: false }] },
+      { id: "n2", kind: "npc", npcKey: "medical_doctor", name: "Medical Doctor", nature: "human", health: 4, maxHealth: 4, card: 5, conditions: {}, criticalInjuries: [] }] }));
+  });
+  await p.goto(`${base}/index.html?st2#combat`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  await p.locator('[data-bot="stabilize"][data-bot-name="Street Thug"]').click(); await p.waitForTimeout(250);
+  assert.deepEqual(await p.$$eval('[data-bot="treater"]', (e) => e.map((x) => x.dataset.botName)), ["Medical Doctor"]);
+  await p.locator('[data-bot="treater"]').click(); await p.waitForTimeout(200);
+  assert.match(await p.locator('[data-bot="dialog"]').getAttribute("data-bot-title"), /Medical Doctor treats/);
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});

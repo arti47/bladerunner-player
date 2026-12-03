@@ -195,7 +195,7 @@ function combatantCard(c, isTurn, commit, open = true, turnIsNew = false) {
   for (const cond of D.CONDITIONS) {
     if (cond.key.startsWith("broken")) continue; // derived from Health
     const on = !!(c.conditions || {})[cond.key];
-    chips.append(el("button", { class: "chip chip--sm" + (on ? " chip--on" : ""), title: cond.text,
+    chips.append(el("button", { class: "chip chip--sm" + (on ? " chip--on" : ""), title: cond.text, "data-bot": "combatant-cond", "data-bot-name": c.name, "data-bot-key": cond.key, "data-bot-on": on ? 1 : 0,
       onClick: () => {
         // A PC's chips are the sheet's own conditions.
         if (c.kind === "pc" && c.charId) {

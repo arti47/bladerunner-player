@@ -13,6 +13,9 @@ const ref = require("./referee");
 const n = ref.num;
 
 const MODES = ["solo", "p2-table"];
+// The tour: one long playthrough per campaign that uses every function at least once (tour.js).
+const TOURS = ["tour-human", "tour-replicant"];
+const Tour = require("./tour-run");
 const INVESTIGATE = ["observation", "tech", "manipulation", "connections", "insight", "medical_aid"];
 
 // A fight in the combat tracker: every seat's detective against one or two adversaries, a few
@@ -50,11 +53,11 @@ module.exports = {
   viewport: { width: 390, height: 844 },
   // The app ships a live Firebase config (CLAUDE.md §5): keep bot runs local-only, as npm test does.
   blockRoutes: ["**/www.gstatic.com/firebasejs/**", "**/*.googleapis.com/**", "**/*.firebaseio.com/**", "**/*.firebasedatabase.app/**"],
-  modes: MODES,
+  modes: [...MODES, ...TOURS],
   quickModes: MODES,
   quick: { sessions: 1, beats: 18, tableRounds: 2, fightRounds: 3 },
   full: { sessions: 3, beats: 40, tableRounds: 4, fightRounds: 5 },
-  modeLabel: (m) => ({ solo: "Solo (1 Blade Runner)", "p2-table": "Table · 2 players, one device, no GM" }[m] || m),
+  modeLabel: (m) => ({ solo: "Solo (1 Blade Runner)", "p2-table": "Table · 2 players, one device, no GM", "tour-human": "Tour · a human campaign, every function", "tour-replicant": "Tour · a Secret Replicant, every function" }[m] || m),
   seats: (m) => (m === "p2-table" ? [{ role: "player", seat: 1 }, { role: "player", seat: 2 }] : [{ role: "player", seat: 1 }]),
   network: () => null,
 
@@ -66,6 +69,7 @@ module.exports = {
   styleHints: { fighter: {}, caster: {}, cautious: {}, chaos: {} },
 
   async setup(ctx) {
+    if (TOURS.includes(ctx.mode)) return;
     const players = ctx.bots.filter((b) => b.role === "player");
     const first = players[0];
     // The cold start a first-timer takes: ▶ Just start playing → deal → create.
@@ -89,6 +93,7 @@ module.exports = {
   },
 
   async playSession(ctx, si) {
+    if (TOURS.includes(ctx.mode)) { if (si === 0) await Tour.run(ctx); return; }
     const players = ctx.bots.filter((b) => b.role === "player");
     if (players.length === 1) {
       const p = players[0];
@@ -139,6 +144,7 @@ module.exports = {
   },
 
   async finish(ctx) {
+    if (TOURS.includes(ctx.mode)) return Tour.finish(ctx);
     // The record: the sheet and the play bar must agree about the active detective.
     const p = ctx.bots[0];
     await ctx.act(p, "compares the sheet with the play bar", async () => {

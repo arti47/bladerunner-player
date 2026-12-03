@@ -41,3 +41,23 @@ test("bots referee: hits, armor, crits, recovery, advancement, purchases, chases
   assert.equal(ref.purchaseTier({ avail: "Premium", rollFlag: false, label: "x" }).length, 1);
   assert.equal(ref.obstacle({ roll: 12, die: 12 }).length, 0);
 });
+
+test("bots referee: the tour's rules — creation, criticals, death, opposed, selling, Replicants", () => {
+  const C = { STR: "C", AGI: "C", INT: "C", EMP: "C" };
+  const skills = Object.fromEntries(["a", "b", "c", "d"].map((k) => [k, "C"]));
+  assert.equal(ref.creation({ years: "seasoned", nature: "human", attrs: { ...C, STR: "A", AGI: "B" }, skills: { ...skills, e: "A", f: "A", g: "A" }, specialties: ["x"], pp: 4, label: "x" }).length, 1, "13 skill steps is not 10");
+  assert.equal(ref.creation({ years: "seasoned", nature: "human", attrs: { ...C, STR: "A", AGI: "A", EMP: "D" }, skills: { ...skills, e: "B", f: "B", g: "B" }, specialties: ["x"], pp: 4, label: "x" }).length, 0, "C→D buys one extra step");
+  assert.equal(ref.creation({ years: "seasoned", nature: "human", attrs: { STR: "A", AGI: "A", INT: "D", EMP: "D" }, skills: { ...skills, e: "B", f: "B", g: "B" }, specialties: ["x"], pp: 4, label: "x" }).some((f) => /only one attribute/.test(f.message)), true, "only one attribute may drop to D");
+  assert.equal(ref.creation({ years: "rookie", nature: "replicant", attrs: { ...C, STR: "A", AGI: "A", INT: "B" }, skills: { a: "A", b: "A", c: "B" }, specialties: [], pp: 2, label: "x" }).length, 0, "a Replicant rookie: 5 attribute steps, PP 0–2");
+  assert.equal(ref.critEntry({ type: "piercing", roll: 10, instant: true, dead: true, label: "x" }).length, 0);
+  assert.equal(ref.critEntry({ type: "crushing", roll: 10, instant: true, dead: true, label: "x" }).length, 1, "Crushing 10 is not an instant kill");
+  assert.equal(ref.deathSave({ succ: 0, dead: false, label: "x" }).length, 1, "a failed death save kills");
+  assert.equal(ref.opposed({ mine: 1, theirs: 1, winner: "opposed", label: "x" }).length, 0, "a tie goes to the opposed side");
+  assert.equal(ref.sell({ cost: 3, got: 2, label: "x" }).length, 0, "half, rounded up");
+  assert.equal(ref.reveal({ before: { hmax: 5, rmax: 5 }, after: { nature: "replicant", hmax: 7, rmax: 3 }, label: "x" }).length, 0);
+  const B = { pp: 1, baselinefails: 1, humanity: 0, permloss: 0, resolve: 1, rmax: 4 };
+  assert.equal(ref.baseline({ succ: 0, before: B, after: { pp: 0, baselinefails: 2, humanity: 1, permloss: 1, resolve: 3, rmax: 3, dead: "0" }, label: "x" }).length, 0, "the second failure recalibrates");
+  assert.equal(ref.baseline({ succ: 0, before: { ...B, baselinefails: 2 }, after: { pp: 0, baselinefails: 3, humanity: 1, permloss: 0, dead: "0" }, label: "x" }).length, 1, "the third failure retires");
+  assert.equal(ref.critStress({ face: 1, size: 8, before: { permloss: 0 }, after: { permloss: 1 }, label: "x" }).length, 0);
+  assert.equal(ref.firstAid({ succ: 2, before: 0, after: 2, hmax: 5, label: "x" }).length, 0);
+});

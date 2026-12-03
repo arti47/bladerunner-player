@@ -377,10 +377,10 @@ export function openOpposedSkillRoll(ch, onDone) {
       const result = (b) => {
         const mine = sumSucc(st.mineDice), theirs = sumSucc(st.theirDice);
         b.append(el("div", { class: "card__eyebrow" }, `You — ${R.skillName(st.mine)} (${mine})`));
-        b.append(diceRow(st.mineDice));
+        b.append(diceRow(st.mineDice, "attack"));
         b.append(el("div", { class: "card__eyebrow" }, `Them — ${R.skillName(st.theirSkillKey)} (${theirs})`));
-        b.append(diceRow(st.theirDice));
-        b.append(el("div", { class: "roll-outcome" },
+        b.append(diceRow(st.theirDice, "defend"));
+        b.append(el("div", { class: "roll-outcome", "data-bot": "opposed-result", "data-bot-mine": mine, "data-bot-theirs": theirs, "data-bot-winner": mine > theirs ? "initiator" : "opposed", "data-bot-pushed": st.pushed ? 1 : 0 },
           el("span", { class: "roll-outcome__main " + (mine > theirs ? "is-succ" : "is-fail") },
             mine > theirs ? "You win the opposition" : "They hold"),
           el("span", { class: "muted" }, mine === theirs ? "Tied — a tie goes to the side being opposed." : `${mine} vs ${theirs}`)));
@@ -487,6 +487,36 @@ export function proceduralRoll(ch, { skillKey, title, adv = 0, dis = 0, allowPus
         } }, `↻ Push — ${pushCost(ch, sk.attr)}`));
         actions.append(el("button", { class: "btn btn--primary", onClick: () => { close(); onResult && onResult({ successes: sumSucc(st.dice), banes: sumBane(st.dice), pushed: st.pushed }); } }, "Apply result"));
         b.append(actions);
+      };
+      paint();
+    },
+  });
+}
+
+// A roll made by someone who is not a character on this device — an NPC at a Solo
+// Mode skill level (both Base Dice at the level's die). NPC rolls are never pushed
+// (Solo Mode p.010). Used where a rule needs someone else's hands: First Aid on a
+// Broken character, who cannot roll for themselves (§3.6, §3.8).
+export function npcProceduralRoll({ title, size, adv = 0, note = null, label = "NPC", onResult }) {
+  const st = { dice: null };
+  modal({
+    title,
+    render(body, close) {
+      const paint = () => { body.replaceChildren(); view(body); };
+      const view = (b) => {
+        if (!st.dice) {
+          b.append(el("p", { class: "muted" }, `${label}: d${size} + d${size}${adv ? " · advantage" : ""}. NPC rolls are never pushed.`));
+          if (note) b.append(el("div", { class: "roll-auto muted" }, note));
+          b.append(netBadge(netOf(adv, 0)));
+          b.append(el("div", { class: "modal__actions" },
+            el("button", { class: "btn btn--ghost", onClick: () => close() }, "Cancel"),
+            el("button", { class: "btn btn--primary", onClick: () => { st.dice = poolFor(size, size, netOf(adv, 0)); logRoll({ label: title, text: outcomeSummary(sumSucc(st.dice), sumBane(st.dice)), source: "sheet", dice: st.dice }); paint(); } }, "⚄ Roll")));
+          return;
+        }
+        b.append(diceRow(st.dice));
+        b.append(outcomeLine(sumSucc(st.dice), sumBane(st.dice)));
+        b.append(el("div", { class: "modal__actions" },
+          el("button", { class: "btn btn--primary", onClick: () => { close(); onResult && onResult({ successes: sumSucc(st.dice) }); } }, "Apply result")));
       };
       paint();
     },
@@ -706,7 +736,8 @@ function damageBlock(ch, weapon, succ, { showDamageLine = true, onApplyCrit = nu
     for (let i = 0; i < nDice; i++) {
       const face = rollDie(size);
       const entry = R.critEntry(weapon.type, face);
-      const row = el("div", { class: "crit-pick" },
+      const row = el("div", { class: "crit-pick", "data-bot": "crit-pick", "data-bot-face": face, "data-bot-size": size, "data-bot-type": weapon.type, "data-bot-injury": entry?.injury || "",
+        "data-bot-instant": entry?.instantKill ? 1 : 0, "data-bot-lethal": entry?.lethal ? 1 : 0, "data-bot-interval": entry?.deathSave || "" },
         el("span", { class: "crit-pick__roll" }, `d${size}=${face}`),
         el("span", {}, el("strong", {}, entry?.injury || "—"),
           entry ? el("span", { class: "muted" }, ` — ${entry.effect}${entry.instantKill ? " (instant kill)" : entry.lethal ? ` (lethal, ${entry.deathSave || "—"} save)` : ""}`) : null));
@@ -985,15 +1016,30 @@ function openCombatSkillExecute(c, rc, sk, attrLv, skLv, commit) {
 
 // Death save / stabilize for a combatant in the tracker (§3.7). The sheet has
 // these for a PC; a dying NPC owed a save every interval with nowhere to roll it.
-export function rollCombatDeathProcedure(c, inj, mode, commit) {
-  const rc = resolveCombatant(c);
+// Stabilizing is somebody's MEDICAL AID: the wounded themselves only if they are not
+// Broken (at disadvantage), otherwise whoever in the fight can still act (§3.6, §3.7).
+// [walkthrough audit: a Broken combatant used to stabilize themselves]
+export function rollCombatDeathProcedure(c, inj, mode, commit, treaterId = null) {
+  if (mode === "stabilize" && !treaterId) {
+    const able = Combat.get().combatants.filter((x) => !x.dead && x.health > 0);
+    if (!able.length) { showToast(`Nobody in the fight can treat ${c.name}.`, { kind: "warn" }); return; }
+    modal({ title: `Stabilize ${c.name} — who treats them?`, render(body, close) {
+      body.append(el("p", { class: "muted" }, c.health > 0 ? "Treating yourself is at disadvantage." : `${c.name} is Broken and cannot treat themselves.`));
+      const list = el("div", { class: "picker" });
+      for (const t of able) list.append(el("button", { class: "list__row", "data-bot": "treater", "data-bot-name": t.name, onClick: () => { close(); rollCombatDeathProcedure(c, inj, mode, commit, t.id); } },
+        el("span", { class: "list__main" }, t.id === c.id ? `${t.name} (themselves)` : t.name), el("span", { class: "list__sub muted" }, t.kind === "pc" ? "PC" : "NPC")));
+      body.append(list, el("div", { class: "modal__actions" }, el("button", { class: "btn btn--ghost", onClick: () => close() }, "Cancel")));
+    } });
+    return;
+  }
+  const treater = (mode === "stabilize" && Combat.get().combatants.find((x) => x.id === treaterId)) || c;
+  const rc = resolveCombatant(treater);
   const sk = R.skill(mode === "save" ? "stamina" : "medical_aid");
   const attrLv = rc.attributes[sk.attr] || "C";
   const skLv = rc.skills[sk.key] || "D";
-  const broken = c.health <= 0;
-  const st = { adv: 0, dis: mode === "save" ? 0 : (broken ? 0 : 1), phase: "config", dice: null };
+  const st = { adv: 0, dis: mode === "save" ? 0 : (treater.id === c.id ? 1 : 0), phase: "config", dice: null };
   modal({
-    title: `${mode === "save" ? "Death save" : "Stabilize"} — ${c.name}`,
+    title: `${mode === "save" ? "Death save" : "Stabilize"} — ${c.name}${treater.id !== c.id ? ` (${treater.name} treats)` : ""}`,
     render(body, close) {
       const paint = () => { body.replaceChildren(); (st.phase === "config" ? config : result)(body, close); };
       const config = (b) => {

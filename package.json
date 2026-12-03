@@ -9,7 +9,8 @@
     "test:unit": "node --test tests/unit.test.mjs",
     "test:smoke": "node --test tests/smoke.test.mjs",
     "bots": "play-bots run",
-    "bots:quick": "play-bots run --quick"
+    "bots:quick": "play-bots run --quick",
+    "walkthrough": "node bots/walkthrough.js"
   },
   "devDependencies": {
     "play-bots": "github:arti47/play-bots#v1.1.0",

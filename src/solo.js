@@ -1365,10 +1365,11 @@ function grid(...children) { return el("div", { class: "roll-grid" }, ...childre
 // A button whose visible label is a term of art gets a spoken name that also
 // says what it does. The accessible name still contains the visible label.
 // An icon-only button still says what it does.
-function named(b, spoken) { b.setAttribute("aria-label", spoken); b.title = spoken; return b; }
+function named(b, spoken) { b.setAttribute("aria-label", spoken); b.title = spoken; b.dataset.botLabel = stripGlyphs(spoken); return b; }
 function btnNamed(label, spoken, onClick, variant = "roll") {
   const b = btn(label, onClick, variant);
   b.setAttribute("aria-label", spoken);
+  b.dataset.botLabel = stripGlyphs(spoken);
   b.title = spoken;
   return b;
 }

@@ -15,7 +15,7 @@
 import * as H from "../data-house.js";
 import * as S from "../data-solo.js";
 import * as GM from "../data-gm.js";
-import { el, uid, rollDie } from "./core.js";
+import { el, uid, rollDie, stripGlyphs } from "./core.js";
 import { modal, showToast, confirmModal, promptModal, rowMenu, undoToast } from "./ui.js";
 import { rollColumn, rollGrouped, lookupRange } from "./rules.js";
 import { avatar, emptyScene } from "./art.js";
@@ -196,7 +196,7 @@ function drawLinks(grid, b) {
   }
   grid.prepend(svg);
 }
-function spoken(b, name) { b.setAttribute("aria-label", name); b.title = name; return b; }
+function spoken(b, name) { b.setAttribute("aria-label", name); b.title = name; b.dataset.botLabel = stripGlyphs(name); return b; }
 export function renderBoardPanel(root, ctx) {
   const { card, btn, grid, show, rerender, onPromote } = ctx;
   const b = Board.get();
@@ -282,7 +282,7 @@ export function renderBoardPanel(root, ctx) {
 
   // Declared as a function, not a const: the render body below calls boxList()
   // before these builders are reached, and a const would still be in its TDZ.
-  function named(button, name) { button.setAttribute("aria-label", name); button.title = name; return button; }
+  function named(button, name) { button.setAttribute("aria-label", name); button.title = name; button.dataset.botLabel = stripGlyphs(name); return button; }
 
   function boxList(title, list) {
     const wrap = el("div", { class: "board__group" }, el("div", { class: "roll-eyebrow" }, `${title} (${list.length})`));
@@ -420,10 +420,15 @@ export function renderBoardPanel(root, ctx) {
     if (effect === "clue" || effect === "clue+link" || effect === "suspect" || effect === "suspect+link" || effect === "clincher") {
       const kind = effect.startsWith("suspect") ? "suspect" : "clue";
       const rolled = kind === "clue" ? rollClue() : rollSuspect();
+      // A full board has no room for the clincher's new clue: the clincher still
+      // names a suspect, straight off the matrix roll. [walkthrough audit: it threw]
       created = addBox(b, kind, rolled.name, rolled.detail);
-      lines.push(`${label(created)} — ${created.name}`, created.detail);
+      if (created) lines.push(`${label(created)} — ${created.name}`, created.detail);
     }
-    if (effect === "clue+link" || effect === "suspect+link" || effect === "clincher") {
+    if (effect === "clincher" && !created) {
+      const res = matrixRoll(b, (x) => x.kind === "suspect");
+      if (res.box) { linked = res.box; lines.push(`The board is full — the clincher points straight at ${label(res.box)} — ${res.box.name} (D${res.die}→${res.face}).`); }
+    } else if (effect === "clue+link" || effect === "suspect+link" || effect === "clincher") {
       const res = matrixRoll(b, (x) => canConnect(created, x));
       if (res.box && connect(b, created.id, res.box.id)) {
         linked = res.box;

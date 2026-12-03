@@ -256,7 +256,7 @@ export function sectionTitle(t) {
 // `html` is the serialized result markup, produced by rendering the same node
 // tree the modal used, so a stored result survives a reload.
 export function resultSlot({ title, html, pinLine, onPin, onReroll, onDismiss, stamp }) {
-  const box = el("div", { class: "result-slot", role: "status", "aria-live": "polite" });
+  const box = el("div", { class: "result-slot", role: "status", "aria-live": "polite", "data-bot": "result", "data-bot-title": title || "Result" });
   const head = el("div", { class: "result-slot__head" },
     el("span", { class: "result-slot__title" }, title || "Result"),
     stamp ? el("span", { class: "result-slot__time muted" }, new Date(stamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) : null);

@@ -11,7 +11,8 @@ import { Store, RollLog, advanceSoloShift } from "./store.js";
 import { showToast, confirmModal, promptModal, modal, sectionTitle, rollLogCard, guidanceChip, undoToast, howNote, placeHow } from "./ui.js";
 import { navigate } from "./router.js";
 import { Settings } from "./settings.js";
-import { openSkillRoll, openWeaponPicker, proceduralRoll, openOpposedSkillRoll } from "./roller.js";
+import { openSkillRoll, openWeaponPicker, proceduralRoll, openOpposedSkillRoll, npcProceduralRoll } from "./roller.js";
+import * as SOLO from "../data-solo.js";
 import { Sync, watchCharacter, uploadPortrait } from "./sync.js";
 
 // Watch the active character for remote (party/GM) edits while it's on-screen.
@@ -291,7 +292,11 @@ function vitalsSection(ch, commit) {
     "data-bot-resolve": ch.state.resolve, "data-bot-rmax": rp, "data-bot-pp": ch.state.promotionPoints, "data-bot-dead": ch.state.dead ? 1 : 0,
     "data-bot-specialties": (ch.specialties || []).map((x) => x?.key || x).join(","), "data-bot-permloss": ch.state.permanentResolveLoss || 0,
     "data-bot-humanity": ch.state.humanityPoints, "data-bot-chinyen": ch.state.chinyenPoints, "data-bot-shifts": ch.state.shiftsSinceDowntime || 0,
-    "data-bot-limit": downtimeLimitFor(ch), "data-bot-items": (ch.inventory.items || []).length, "data-bot-crits": (ch.state.criticalInjuries || []).length },
+    "data-bot-limit": downtimeLimitFor(ch), "data-bot-items": (ch.inventory.items || []).length, "data-bot-crits": (ch.state.criticalInjuries || []).length,
+    "data-bot-years": ch.years, "data-bot-archetype": ch.archetype, "data-bot-secret": ch.secretReplicant ? 1 : 0, "data-bot-baselinefails": ch.state.baselineFails || 0,
+    "data-bot-stresscrit": ch.state.criticalStress?.name || "", "data-bot-conditions": Object.keys(ch.state.conditions || {}).filter((k) => ch.state.conditions[k]).join(","),
+    "data-bot-attrs": Object.entries(ch.attributes || {}).map(([k, v]) => k + "=" + v).join(","), "data-bot-skills": Object.entries(ch.skills || {}).map(([k, v]) => k + "=" + (v?.level || v)).join(","),
+    "data-bot-dying": (ch.state.criticalInjuries || []).some((i) => i.lethal && !i.stabilized && !i.healed) ? 1 : 0 },
     sectionTitle("Vitals"),
     el("div", { class: "vitals__pair" },
       vitalTrack("Health", "health", ch.state.health, hp, "health", commit, ch.id),
@@ -511,7 +516,8 @@ function sellGear(ch, commit, rerender) {
     const list = el("div", { class: "picker" });
     for (const row of owned) {
       const price = row.price;
-      list.append(el("button", { class: "list__row", disabled: price == null || null, onClick: () => {
+      list.append(el("button", { class: "list__row", disabled: price == null || null, "data-bot": "sell-pick", "data-bot-name": row.it.name, "data-bot-price": price ?? "",
+        "data-bot-cost": row.entry?.cost ?? "", "data-bot-avail": row.entry?.avail ?? "", "data-bot-roll": row.entry && R.needsConnectionsRoll(row.entry.avail) ? 1 : 0, onClick: () => {
         close();
         const payout = () => commit((c) => {
           c.inventory.items.splice(row.i, 1);
@@ -578,7 +584,7 @@ function chooseSource(ch, item, commit, rerender) {
       b.append(el("div", { class: "modal__actions" },
         el("button", { class: "btn btn--ghost", onClick: () => close() }, "Cancel"),
         needsRoll
-          ? el("button", { class: "btn btn--primary", disabled: have < pay || null, onClick: () => {
+          ? el("button", { class: "btn btn--primary", disabled: have < pay || null, "data-bot": "gear-roll", "data-bot-pay": pay, "data-bot-currency": src.currency, "data-bot-double": st.double ? 1 : 0, onClick: () => {
               close();
               proceduralRoll(ch, {
                 skillKey: D.ACQUISITION.skill, title: `${item.name} — ${src.name}`,
@@ -693,7 +699,8 @@ function criticalInjuriesSection(ch, commit, rerender) {
   const injuries = ch.state.criticalInjuries || [];
   if (!injuries.length) card.append(el("p", { class: "muted empty empty--shield" }, "No critical injuries. Press Take a critical injury below when a fight lands one."));
   for (const inj of injuries) {
-    const row = el("div", { class: "injury" });
+    const row = el("div", { class: "injury", "data-bot": "injury", "data-bot-name": inj.injury, "data-bot-type": inj.type || "", "data-bot-roll": inj.roll ?? "",
+      "data-bot-lethal": inj.lethal ? 1 : 0, "data-bot-interval": inj.deathSave || "", "data-bot-instant": inj.instantKill ? 1 : 0, "data-bot-stabilized": inj.stabilized ? 1 : 0 });
     const lethalTxt = inj.instantKill ? " · instant kill" : inj.lethal ? ` · lethal (${inj.deathSave} save)` : "";
     row.append(el("div", { class: "injury__head" },
       el("span", { class: "injury__name" }, inj.injury),
@@ -722,20 +729,28 @@ function deathSave(ch, inj, commit, rerender) {
     },
   });
 }
+// Stabilizing yourself is at disadvantage; a Broken character cannot roll at all,
+// so someone else treats them (§3.6, §3.7). [walkthrough audit: a Broken character
+// used to stabilize themselves, with no disadvantage]
 function stabilize(ch, inj, commit, rerender) {
   const advGear = itemsInclude(ch, ["surgeon", "hospital", "emergency medical"]) ? 1 : 0; // advanced gear = advantage
-  const selfDis = isBrokenByDamage(ch) ? 0 : 1; // self-stabilize (not Broken) = disadvantage
+  const done = (successes) => {
+    if (successes >= 1) commit((c) => {
+      const t = c.state.criticalInjuries.find((x) => x.id === inj.id);
+      if (t.deathSave === "round") { t.deathSave = "shift"; showToast("Stabilized up to a Shift interval."); }
+      else { t.stabilized = true; showToast("Stabilized — no further death saves needed."); }
+    });
+    else { showToast("Stabilize failed — try again after another death save.", { kind: "warn" }); rerender(); }
+  };
+  if (isBrokenByDamage(ch)) {
+    helperRoll(ch, { title: "Stabilize", adv: advGear, onResult: (s) => done(s),
+      intro: `${ch.name} is Broken and cannot treat themselves. Someone else's MEDICAL AID takes one ${inj.deathSave}; success raises the interval a category, and a treated Shift-crit ends the death saves.` });
+    return;
+  }
   proceduralRoll(ch, {
-    skillKey: "medical_aid", title: "Stabilize — MEDICAL AID", adv: advGear, dis: selfDis,
-    note: `Takes one ${inj.deathSave}. Success raises the interval a category; a treated Shift-crit ends the death saves.`,
-    onResult: ({ successes }) => {
-      if (successes >= 1) commit((c) => {
-        const t = c.state.criticalInjuries.find((x) => x.id === inj.id);
-        if (t.deathSave === "round") { t.deathSave = "shift"; showToast("Stabilized up to a Shift interval."); }
-        else { t.stabilized = true; showToast("Stabilized — no further death saves needed."); }
-      });
-      else { showToast("Stabilize failed — try again after another death save.", { kind: "warn" }); rerender(); }
-    },
+    skillKey: "medical_aid", title: "Stabilize — MEDICAL AID", adv: advGear, dis: 1,
+    note: `Treating yourself: disadvantage. Takes one ${inj.deathSave}. Success raises the interval a category; a treated Shift-crit ends the death saves.`,
+    onResult: ({ successes }) => done(successes),
   });
 }
 function takeCritinjury(ch, commit, rerender) {
@@ -855,14 +870,50 @@ function investigationShift(ch, commit, rerender) {
     r.brokenHeal ? `Broken and alone: +${r.brokenHeal} Health.` : ""].filter(Boolean).join(" "));
   promptShiftSaves(ch, commit, rerender);
 }
+// First Aid is given BY someone else: a Broken character cannot act or roll
+// (§3.6). The roll is the helper's MEDICAL AID — another character on this device,
+// or an NPC at a Solo Mode skill level; heal 1 Health per success, Glue gives
+// advantage (§3.8). [walkthrough audit: it used to roll the Broken character's own dice]
 function firstAid(ch, commit, rerender) {
   const advGlue = itemsInclude(ch, ["glue"]) ? 1 : 0;
-  proceduralRoll(ch, { skillKey: "medical_aid", title: "First Aid — MEDICAL AID", adv: advGlue,
-    note: "On a success, the Broken character regains Health equal to your successes.",
-    onResult: ({ successes }) => {
-      if (successes >= 1) { commit((c) => { c.state.health = Math.min(maxHealth(c), c.state.health + successes); }); showToast(`First aid: +${successes} Health.`); }
+  helperRoll(ch, { title: "First Aid", adv: advGlue,
+    intro: `${ch.name} is Broken and cannot roll. Someone else's MEDICAL AID heals 1 Health per success${advGlue ? " (Glue: advantage)" : ""}.`,
+    onResult: (successes, who) => {
+      if (successes >= 1) { commit((c) => { c.state.health = Math.min(maxHealth(c), c.state.health + successes); }); showToast(`First aid from ${who}: +${successes} Health.`); }
       else { showToast("First aid failed.", { kind: "warn" }); rerender(); }
     } });
+}
+// Someone else's MEDICAL AID on a character who cannot act: another living, standing
+// character on this device (their own dice, theirs to push) or an NPC at a Solo Mode
+// skill level (never pushed).
+function helperRoll(ch, { title, adv = 0, intro, onResult }) {
+  const helpers = Store.list().filter((c) => c.id !== ch.id && !c.state?.dead && (c.state?.health ?? 0) > 0);
+  const st = { level: SOLO.NPC_SKILL_DEFAULT };
+  modal({ title: `${title} — who helps?`, render(body, close) {
+    const paint = () => { body.replaceChildren(); view(body); };
+    const view = (b) => {
+      b.append(el("p", { class: "muted" }, intro));
+      const list = el("div", { class: "picker" });
+      for (const h of helpers) list.append(el("button", { class: "list__row", "data-bot": "aid-helper", "data-bot-name": h.name, onClick: () => {
+        close();
+        proceduralRoll(h, { skillKey: "medical_aid", title: `${title} — ${h.name}`, adv,
+          note: `${h.name} treats ${ch.name}.`, onResult: ({ successes }) => onResult(successes, h.name) });
+      } }, el("span", { class: "list__main" }, h.name), el("span", { class: "list__sub muted" }, `Medical Aid ${h.skills?.medical_aid || "D"}`)));
+      b.append(list);
+      b.append(el("div", { class: "field" }, el("label", { class: "field__label" }, "Someone else (an NPC)"),
+        el("div", { class: "chips" }, ...SOLO.NPC_SKILL_LEVEL.map((lv) =>
+          el("button", { class: "chip" + (st.level === lv.name ? " chip--on" : ""), onClick: () => { st.level = lv.name; paint(); } }, lv.name)))));
+      b.append(el("div", { class: "modal__actions" },
+        el("button", { class: "btn btn--ghost", onClick: () => close() }, "Cancel"),
+        el("button", { class: "btn btn--primary", "data-bot": "aid-npc", onClick: () => {
+          close();
+          const lv = SOLO.NPC_SKILL_LEVEL.find((x) => x.name === st.level) || SOLO.NPC_SKILL_LEVEL[0];
+          const size = Number(String(lv.dice).match(/D(\d+)/i)?.[1] || 8);
+          npcProceduralRoll({ title: `${title} — an NPC`, size, adv, label: lv.name, note: `Treating ${ch.name}.`, onResult: ({ successes }) => onResult(successes, "an NPC") });
+        } }, "Someone else rolls")));
+    };
+    paint();
+  } });
 }
 // Available once-per-Shift heals from owned specialties + carried consumables.
 function onceHeals(ch) {
