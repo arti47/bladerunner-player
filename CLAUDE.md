@@ -413,7 +413,7 @@ briefing to the notes. Home's first-run card is now a single
 **▶ Just start playing** that turns Solo Mode on, sends you to the wizard if you have no
 character, and otherwise opens this panel; the manual three-step setup is demoted behind a
 collapsed "I'd rather set it up myself". **Scene-first (2026-10-07):** for a Rookie the panel is
-the whole screen — a slim status bar with the **Kit**, a full-width picture of the moment
+the whole screen — a slim status bar with the **Tools** button (named Kit until 2026-12-12), a full-width picture of the moment
 (`src/scenes.js`), the **city map** when choosing where to go (a pin per place the Location
 tables offered; tapping one travels), and the card with big choice tiles. It still holds no
 rules: the map pins are the same `goTo()` the tiles call.
@@ -684,8 +684,8 @@ reads an undefined custom property or if any text role drops below WCAG AA.
   **Detective** (the sheet) · **Files** (detectives + closed case files) · **Menu** (a bottom
   sheet: Home, Combat tracker, Rules, How to play, GM screen, Settings). **Rookie / Veteran**
   (`Settings.veteran()`, default Rookie, `data-ui` on the root): Rookie keeps ▶ Play as the
-  whole screen — a slim status bar (`.vn__bar`: name, ♥/◈ meters, Shift clock, timer, **Kit**)
-  over a **full-width scene** and one card; the Kit opens the toolbox (HUD + the eight tabs,
+  whole screen — a slim status bar (`.vn__bar`: name, ♥/◈ meters, Shift clock, timer, **Tools** — named Kit until 2026-12-12)
+  over a **full-width scene** and one card; Tools opens the toolbox (HUD + the eight tabs,
   `st.lastKit` remembers the tab) and the ▶ Play pill comes back. Veteran shows the tabs and HUD
   on the scene too, and the sheet's vitals buttons always. **Scenes** (`src/scenes.js`):
   `bigScene(kind, seed)` — a seeded night skyline, rain, wet-street reflections and a foreground
@@ -719,6 +719,21 @@ reads an undefined custom property or if any text role drops below WCAG AA.
   fills a phone screen with bigger dice. **Notes** read as a **timeline** with a mark per entry
   kind. **Rain sound** (`Settings.ambient()`, off) — filtered noise after a tap. Copy cut
   throughout (Settings descriptions to a few words, the wizard's and sheet's notes to a line).
+- **UX-bot fixes (2026-12-12):** a **ghost-tap guard** (`bindTapGuard()` in `ui.js`, wired in
+  `main.js`): a touch tap within 350 ms and 24 px of the last one is dropped when it lands on a
+  *different* control (a backdrop, the screen under a closed dialog) — a repeated press of the same
+  control still counts, and mouse/keyboard are never filtered. A combat-tracker result (skill,
+  ranged, close combat) offers **Next turn ›** beside Done (`appendCombatDone()` in `roller.js`;
+  `nextTurn` exported from `combat.js`); the tracker's own **Next turn** lives in a sticky
+  `.next-bar` at the thumb, and End combat moved to the foot of the screen. On a phone ≤ 640 px tall
+  the wizard's deal art is hidden so *Roll me a whole Blade Runner* clears the bar. Tap targets
+  44 px: the play bar's name, the wizard's step dots (44 tall, a drawn circle inside), the
+  tracker's Health − / +, the Rules chips. A **Words** line (`termLegend()` in `ui.js`) of tappable
+  glossary terms on the sheet (Resources, Skills) and every wizard step, for words that sit inside
+  buttons and cannot be explained in place; new glossary entries Replicant, Archetype, Die sizes,
+  and PP links to Promotion Points. The toolbox button is **Tools** (was Kit). On the wizard's
+  review the Create bar comes first in reading order and is drawn at the foot (`.wizard--review`).
+  The fight-stage tokens lost their invalid `listitem` role.
 - **Dice** wear their type: `die--d6|d8|d10|d12` silhouette + a `d10` size tag, and an
   `aria-label` naming die, face and result (`dieNode()` in `roller.js`).
 
@@ -850,7 +865,7 @@ does not diff someone else's points (older cases fall back to the active charact
 `st.play` also carries `clues[{ name, detail, mine, suspectId, suspectName }]`, each suspect's
 `mine` (your line), `draft` (the writing box, kept across a reload) and `lastMine`; and `shift` (the Shift it is at a place in), `visited[]` and `lastPlace`
 (the city map's pins), and each Play suspect a `lead` flag once a Leads hypothesis owns its
-rating; `st.lastKit` is the toolbox tab the Kit button reopens.
+rating; `st.lastKit` is the toolbox tab the Tools button reopens.
 **Closed case files live in their own key, `brp:cases`** — `{ files[{ id, no, title,
 assignment, culprit, outcome, shifts, pp, humanity, opened, closed, character }], nextNo }`
 — deliberately outside `brp:solo` so "Start a fresh case" cannot wipe the record.

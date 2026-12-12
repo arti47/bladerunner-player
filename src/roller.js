@@ -18,6 +18,7 @@ import * as H from "../data-house.js";
 import { Board } from "./board.js";
 import { weaponArt } from "./art.js";
 import { navigate } from "./router.js";
+import { nextTurn } from "./combat.js";
 
 const dsize = (lvl) => D.LEVEL_DIE[lvl];
 const MANEUVER_DEFAULT = "C"; // no vehicle context: default Maneuverability for Driving
@@ -1006,7 +1007,7 @@ function openCombatSkillExecute(c, rc, sk, attrLv, skLv, commit) {
           }
           paint();
         } }, `↻ Push the roll — ${pushCost(rc.pc, sk.attr)}`));
-        actions.append(el("button", { class: "btn btn--primary", "data-bot": "roll-done", onClick: () => close() }, "Done"));
+        appendCombatDone(actions, close, commit);
         b.append(actions);
       };
       paint();
@@ -1105,6 +1106,14 @@ export function rollCombatDeathProcedure(c, inj, mode, commit, treaterId = null)
 // carried into the attack (the ranged target chip, or straight to the opposed
 // roll), and you still choose the weapon.
 let pendingTarget = null;
+
+// A tracker result's way on: "Next turn ›" moves the fight on (the usual next step), Done just
+// closes. Without it the result's only control closed the dialog. [UX bots, 2026-12-12]
+function appendCombatDone(actions, close, commit) {
+  actions.append(el("button", { class: "btn btn--ghost", "data-bot": "roll-done", onClick: () => close() }, "Done"));
+  if (Combat.get().active) actions.append(el("button", { class: "btn btn--primary", "data-bot": "roll-next-turn", onClick: () => { close(); nextTurn(commit); } }, "Next turn ›"));
+}
+
 export function rollCombatAttack(c, commit, { targetId = null } = {}) {
   pendingTarget = targetId;
   if (c.dead) { showToast(`${c.name} is dead — no more attacks.`, { kind: "warn" }); return; }
@@ -1253,7 +1262,7 @@ function openRangedAttack(c, rc, w, commit) {
           }
           paint();
         } }, `↻ Push the roll — ${pushCost(rc.pc, "AGI")}`));
-        actions.append(el("button", { class: "btn btn--primary", "data-bot": "roll-done", onClick: () => close() }, "Done"));
+        appendCombatDone(actions, close, commit);
         b.append(actions);
       };
       paint();
@@ -1487,7 +1496,7 @@ function runOpposedMeleeModal(c, rc, w, e, rEnemy, commit) {
           }
           paint();
         } }, "↻ Attacker Push"));
-        actions.append(el("button", { class: "btn btn--primary", "data-bot": "roll-done", onClick: () => close() }, "Done"));
+        appendCombatDone(actions, close, commit);
         b.append(actions);
       };
       paint();

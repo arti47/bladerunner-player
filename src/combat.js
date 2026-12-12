@@ -64,8 +64,9 @@ export function renderCombat(mount) {
     controls.append(el("div", { class: "combat__status" },
       el("span", { class: "combat__round", "data-bot": "combat-status", "data-bot-round": state.round, "data-bot-turn": state.turnIndex ?? 0 }, `Round ${state.round}`),
       el("span", { class: "muted" }, `${state.combatants.length} combatant${state.combatants.length === 1 ? "" : "s"} · act low→high`)));
+    // Next turn is the press a fight repeats most: it lives in the sticky bar at the thumb
+    // (after the combatants, below), not up here. [UX bots, 2026-12-12]
     controls.append(el("div", { class: "rec-actions" },
-      el("button", { class: "btn btn--primary btn--sm", "data-bot": "combat-next", onClick: () => nextTurn(commit) }, "Next turn ›"),
       el("button", { class: "btn btn--sm", onClick: () => commit((s) => drawInitiative(s)) }, "Re-draw initiative")));
   } else {
     controls.append(el("p", { class: "muted" }, "Add combatants, then draw initiative to begin. Surprise/ambush → set a combatant to card #1."));
@@ -102,13 +103,13 @@ export function renderCombat(mount) {
   // the weapon — the target is already chosen).
   if (state.active && ordered.length > 1) {
     const actor = ordered.find((x) => x.id === activeId);
-    const strip = el("div", { class: "init-strip fight-stage", role: "list", "aria-label": "Turn order" });
+    const strip = el("div", { class: "init-strip fight-stage", role: "group", "aria-label": "Turn order" });
     for (const c of ordered) {
       const isActor = c.id === activeId;
       const canHit = actor && !isActor && !actor.dead && actor.health > 0;
       const face = c.kind === "pc" ? portraitPlaceholder(c.name, "fight-token__face") : avatar(c.name, "fight-token__face");
       strip.append(el("button", { class: "init-strip__card fight-token" + (isActor ? " init-strip__card--on" : "") + (c.health <= 0 ? " init-strip__card--down" : "") + (c.kind === "pc" ? " fight-token--pc" : ""),
-        role: "listitem", "aria-label": `${c.name} — card ${c.card ?? "none"}${isActor ? ", acting now" : canHit ? `, attack with ${actor.name}` : ""}`,
+        "aria-label": `${c.name} — card ${c.card ?? "none"}${isActor ? ", acting now" : canHit ? `, attack with ${actor.name}` : ""}`,
         "data-bot": "fight-token", "data-bot-name": c.name, "data-bot-card": c.card ?? "", "data-bot-acting": isActor ? 1 : 0, "data-bot-canhit": canHit ? 1 : 0,
         onClick: () => {
           if (canHit) { rollCombatAttack(actor, commit, { targetId: c.id }); return; }
@@ -133,10 +134,12 @@ export function renderCombat(mount) {
     list.append(combatantCard(c, c.id === activeId, commit, open, turnChanged && c.id === activeId));
   }
   wrap.append(list);
-  if (endCombat) wrap.append(endCombat);
+  if (state.active) wrap.append(el("div", { class: "next-bar" },
+    el("button", { class: "btn btn--primary", "data-bot": "combat-next", onClick: () => nextTurn(commit) }, "Next turn ›")));
   if (turnChanged) requestAnimationFrame(() => list.querySelector(".combatant--turn")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   wrap.append(renderChaseCard(() => renderCombat(mount)));
   wrap.append(howCard());
+  if (endCombat) wrap.append(endCombat);
   mount.append(wrap);
 }
 
@@ -308,7 +311,7 @@ function drawInitiative(state) {
   showToast(drawn.length ? `Initiative drawn — ${drawn.join("; ")}` : "Initiative drawn — act from #1 upward.",
     { timeout: drawn.length ? 5000 : 2600 });
 }
-function nextTurn(commit) {
+export function nextTurn(commit) {
   commit((s) => {
     const n = s.combatants.length;
     s.turnIndex = (s.turnIndex ?? 0) + 1;

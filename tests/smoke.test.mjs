@@ -4907,7 +4907,7 @@ test("radical redesign: four destinations, the scene is the screen, a map to tra
   await p.locator(".citymap .map-pin--option").first().dispatchEvent("click"); await p.waitForTimeout(300);
   assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("brp:solo")).play.stage), "travel", "tapping a pin travels");
   // The Kit opens the toolbox; ▶ Play comes back to the scene.
-  await p.getByRole("button", { name: /^Kit/ }).click(); await p.waitForTimeout(250);
+  await p.getByRole("button", { name: /^Tools/ }).click(); await p.waitForTimeout(250);
   assert.ok(await p.$(".segnav"), "the kit is the full toolbox");
   await p.click('.segnav__pill:text-is("Play")'); await p.waitForTimeout(250);
   assert.equal(await p.$(".segnav"), null, "back on the scene");
@@ -5073,6 +5073,87 @@ test("stabilize: a Broken patient is treated by someone else, on the sheet and i
   assert.deepEqual(await p.$$eval('[data-bot="treater"]', (e) => e.map((x) => x.dataset.botName)), ["Medical Doctor"]);
   await p.locator('[data-bot="treater"]').click(); await p.waitForTimeout(200);
   assert.match(await p.locator('[data-bot="dialog"]').getAttribute("data-bot-title"), /Medical Doctor treats/);
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
+
+test("UX bots fixes: ghost taps, Next turn on a combat result and at the thumb, small-phone wizard, tap targets, Words line, Tools, Create first in reading order", async (t) => {
+  if (unavailable) return t.skip(unavailable);
+  const errs = [];
+  // 1. A quick second touch tap in the same spot does not close the Menu it just opened; a later tap does.
+  const tctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const tp = await tctx.newPage();
+  await tp.route("**", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+  tp.on("pageerror", (e) => errs.push(e.message));
+  await tp.goto(`${base}/index.html#home`, { waitUntil: "load" }); await tp.waitForTimeout(700);
+  const menu = await tp.locator('#nav [aria-label="Menu"]').boundingBox();
+  const mx = menu.x + menu.width / 2, my = menu.y + menu.height / 2;
+  await tp.touchscreen.tap(mx, my); await tp.touchscreen.tap(mx, my); await tp.waitForTimeout(300);
+  assert.equal(await tp.locator('[data-bot="dialog"][data-bot-title="Menu"]').count(), 1, "a ghost second tap leaves the Menu open");
+  await tp.waitForTimeout(400); await tp.touchscreen.tap(195, 40); await tp.waitForTimeout(300);
+  assert.equal(await tp.locator('[data-bot="dialog"][data-bot-title="Menu"]').count(), 0, "a deliberate later tap on the backdrop still closes it");
+  await tctx.close();
+
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await ctx.newPage();
+  await p.route("**", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+  p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(`${base}/index.html#home`, { waitUntil: "load" });
+  await p.evaluate(async () => {
+    localStorage.clear(); localStorage.setItem("brp:settings", JSON.stringify({ theme: "dark", solo: true }));
+    const { Store } = await import("/src/store.js"); const { normalizeCharacter } = await import("/src/derived.js");
+    Store.setActiveId(Store.save(normalizeCharacter({ name: "Ada Reyes", nature: "human", archetype: "inspector", years: "seasoned" })).id);
+    localStorage.setItem("brp:combat", JSON.stringify({ active: true, round: 1, turnIndex: 0, combatants: [
+      { id: "a", kind: "npc", npcKey: "street_thug", name: "Street Thug", nature: "human", health: 5, maxHealth: 5, card: 1, conditions: {}, criticalInjuries: [] },
+      { id: "b", kind: "npc", npcKey: "street_hustler", name: "Street Hustler", nature: "human", health: 4, maxHealth: 4, card: 2, conditions: {}, criticalInjuries: [] }] }));
+  });
+  // 2 + 5. Combat: Next turn lives in the sticky bar; a result offers Next turn ›; tokens carry no listitem role.
+  await p.goto(`${base}/index.html?ux1#combat`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  assert.equal(await p.locator('.next-bar [data-bot="combat-next"]').count(), 1, "Next turn sits in the sticky bar");
+  assert.equal(await p.locator('.fight-token[role="listitem"]').count(), 0, "fight tokens are buttons, not listitems");
+  const pm = await p.locator('.combatant__vitals .stepper__ctrl .btn').first().boundingBox();
+  assert.ok(pm.width >= 44 && pm.height >= 44, `combat − / + are 44px (${pm.width}×${pm.height})`);
+  await p.locator('[data-bot="fight-token"][data-bot-canhit="1"]').click(); await p.waitForTimeout(300);
+  for (let i = 0; i < 5 && !(await p.locator('[data-bot="roll-next-turn"]').count()); i++) {
+    const step = p.locator('[data-bot="dialog"] [data-bot="weapon-pick"], [data-bot="dialog"] [data-bot="melee-target"], [data-bot="dialog"] [data-bot="attack-go"]').first();
+    if (!(await step.count())) break; await step.click(); await p.waitForTimeout(400);
+  }
+  assert.equal(await p.locator('[data-bot="roll-next-turn"]').count(), 1, "the attack result offers Next turn ›");
+  await p.locator('[data-bot="roll-next-turn"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-bot="dialog"]').count(), 0, "Next turn closes the result");
+  assert.equal(await p.locator('[data-bot="combat-status"]').getAttribute("data-bot-turn"), "1", "and moves the fight on");
+  // 4. Rules chips and the play bar's name are 44px; 6. Words line + Tools.
+  await p.goto(`${base}/index.html?ux2#rules`, { waitUntil: "load" }); await p.waitForTimeout(300);
+  const chip = await p.locator(".rules__cats .chip").first().boundingBox();
+  assert.ok(chip.height >= 44 && chip.width >= 44, `rules chips are 44px (${chip.width}×${chip.height})`);
+  await p.goto(`${base}/index.html?ux3#solo`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  const who = await p.locator(".vn__who").boundingBox();
+  assert.ok(who.height >= 44, `the play bar's name is 44px tall (${who.height})`);
+  assert.equal(await p.getByRole("button", { name: /^Tools/ }).count(), 1, "the toolbox button reads Tools");
+  assert.equal(await p.getByRole("button", { name: /^Kit\b/ }).count(), 0, "and no longer Kit");
+  await p.goto(`${base}/index.html?ux4#sheet`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  const words = await p.$$eval(".term-legend .term", (b) => b.map((x) => x.textContent));
+  for (const w of ["Promotion Points (PP)", "Chinyen", "d6–d12"]) assert.ok(words.includes(w), `the sheet explains ${w}`);
+  await p.locator('.term-legend .term', { hasText: "d6–d12" }).first().click(); await p.waitForTimeout(250);
+  assert.match(await p.locator(".term-def").first().textContent(), /six-sided/, "a Words term opens its meaning");
+  await p.keyboard.press("Escape");
+  // 3. A short phone: the deal button sits above the wizard bar. 4. Done step dots are 44px tall. 7. Create first.
+  await p.setViewportSize({ width: 320, height: 568 });
+  await p.evaluate(() => { localStorage.removeItem("brp:wizard"); });
+  await p.goto(`${base}/index.html?ux5#wizard`, { waitUntil: "load" }); await p.waitForTimeout(500);
+  const pos = await p.evaluate(() => {
+    const deal = document.querySelector('[data-bot="wizard-deal"]').getBoundingClientRect(), nav = document.querySelector(".wiz__nav").getBoundingClientRect();
+    return { dealBottom: deal.bottom, navTop: nav.top };
+  });
+  assert.ok(pos.dealBottom <= pos.navTop, `the deal button clears the bar (${Math.round(pos.dealBottom)} ≤ ${Math.round(pos.navTop)})`);
+  assert.ok(await p.locator(".term-legend .term", { hasText: "Replicant" }).count(), "the wizard explains Replicant");
+  await p.locator('[data-bot="wizard-deal"]').click(); await p.waitForTimeout(400);
+  const dot = await p.locator("button.wiz__dot-btn").first().boundingBox();
+  assert.ok(dot.height >= 44, `a finished step dot is 44px tall (${dot.height})`);
+  const order = await p.evaluate(() => { const all = [...document.querySelectorAll("#screen button")]; return { create: all.findIndex((b) => b.dataset.bot === "wizard-create"), card: all.findIndex((b) => /^Re-deal/.test(b.getAttribute("aria-label") || "")) }; });
+  assert.ok(order.create >= 0 && order.create < order.card, `Create comes before the cards in reading order (${order.create} < ${order.card})`);
+  const vis = await p.evaluate(() => { const c = document.querySelector('[data-bot="wizard-create"]').getBoundingClientRect(), h = document.querySelector(".wiz__body").getBoundingClientRect(); return c.top > h.top; });
+  assert.ok(vis, "but it is still drawn below the hand");
   assert.deepEqual(errs, []);
   await ctx.close();
 });

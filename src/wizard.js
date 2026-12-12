@@ -5,7 +5,7 @@ import * as D from "../data.js";
 import * as R from "./rules.js";
 import { maxHealth, maxResolve, normalizeCharacter } from "./derived.js";
 import { Store } from "./store.js";
-import { showToast } from "./ui.js";
+import { showToast, termLegend } from "./ui.js";
 import { Settings } from "./settings.js";
 import { SOLO_NO_ARCHETYPE } from "../data-solo.js";
 import { navigate } from "./router.js";
@@ -96,6 +96,9 @@ function paint(mount) {
   step.render(body, () => paint(mount));
   repaintReview = () => { paint(mount); };
   wrap.append(body);
+  // The game words these steps use, each tappable for its meaning. [UX bots, 2026-12-12]
+  wrap.append(termLegend([["Replicant", "Replicant"], ["Archetype", "Archetype"], ["Health", "Health"], ["Resolve", "Resolve"],
+    ["Chinyen", "Chinyen Points"], ["PP", "Promotion Points"], ["Push", "Push"], ["d6–d12", "Die sizes (d6–d12)"]]));
 
   // nav buttons
   const canNext = stepReady(step);
@@ -104,7 +107,10 @@ function paint(mount) {
     draft.step < STEPS.length - 1
       ? el("button", { class: "btn btn--primary", disabled: !canNext || null, onClick: () => next(mount) }, "Next ›")
       : el("button", { class: "btn btn--primary", "data-bot": "wizard-create", onClick: () => finish() }, "Create Blade Runner"));
-  wrap.append(nav);
+  // On the review (the last step) the bar comes straight after the title in reading order,
+  // so a screen reader reaches Create before the eight cards; CSS still shows it at the foot.
+  if (draft.step === STEPS.length - 1) { wrap.classList.add("wizard--review"); wrap.querySelector(".screen__title").after(nav); }
+  else wrap.append(nav);
   // A locked Next says why, right under it.
   const why = el("p", { class: "wiz__why muted", "aria-live": "polite" }, canNext ? "" : whyNot(step));
   wrap.append(why);

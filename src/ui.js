@@ -482,6 +482,32 @@ export function bindGlobalKeys() {
 }
 // A horizontal swipe across a screen that has a sub-nav moves one tab. Starts
 // on anything that scrolls sideways, takes text, or is a dialog are ignored.
+// Ghost taps. On a phone a quick double tap lands twice in the same spot: the first tap opens a
+// dialog, the Menu or a new screen, and the second lands on whatever is now under the finger —
+// the dialog's backdrop (closing it at once) or an unrelated control. A touch tap within
+// TAP_GHOST_MS and TAP_GHOST_PX of the last one is dropped when it lands on a DIFFERENT control;
+// a repeated press of the same control (a stepper's +, by its name) still counts. Mouse and
+// keyboard are never filtered. [UX bots, 2026-12-12]
+const TAP_GHOST_MS = 350, TAP_GHOST_PX = 24;
+const tapKey = (t) => {
+  const c = t?.closest?.("button, a, [role=button], summary, label, input, select, textarea");
+  if (!c) return "~" + (t?.className || t?.tagName || "");
+  return (c.getAttribute("data-bot-label") || c.getAttribute("aria-label") || c.textContent || c.tagName).trim().slice(0, 60);
+};
+export function bindTapGuard() {
+  let down = null, last = null;
+  document.addEventListener("pointerdown", (e) => { down = e.pointerType; }, true);
+  document.addEventListener("click", (e) => {
+    const type = e.pointerType || down;
+    if (type !== "touch" || !e.isTrusted) { last = null; return; }
+    const now = performance.now(), key = tapKey(e.target);
+    if (last && now - last.t < TAP_GHOST_MS && Math.hypot(e.clientX - last.x, e.clientY - last.y) < TAP_GHOST_PX && key !== last.key) {
+      e.preventDefault(); e.stopImmediatePropagation(); return;
+    }
+    last = { t: now, x: e.clientX, y: e.clientY, key };
+  }, true);
+}
+
 export function bindSwipe(root = document.getElementById("screen")) {
   if (!root) return;
   let x0 = 0, y0 = 0, t0 = 0, armed = false;
@@ -575,7 +601,21 @@ const TERM_WORDS = [
   ["Baseline Test", /\bbaseline test\b/i], ["Scene Check", /\bscene check\b/i], ["Question Check", /\bquestion check\b/i],
   ["Countdown Event Check", /\bcountdown\b/i], ["Hypothesis", /\bhypothes(?:is|es)\b/i], ["Initiative card", /\binitiative\b/i],
   ["Engaged", /\bengaged\b/i], ["Prey / pursuer", /\b(?:prey|pursuer)\b/i], ["Specialty", /\bspecialt(?:y|ies)\b/i],
+  ["Promotion Points", /\bPP\b/], ["Replicant", /\breplicants?\b/i], ["Archetype", /\barchetypes?\b/i], ["Die sizes (d6–d12)", /\bd(?:6|8|10|12)\b/i],
 ];
+// A "Words" line of tappable terms for a screen whose labels carry game words that cannot
+// be explained in place (a word inside a button cannot hold another button): each opens its
+// one-line meaning from the glossary. [UX bots, 2026-12-12]
+export function termLegend(words) {
+  const out = el("p", { class: "term-legend muted small" }, "Words: ");
+  words.forEach(([shown, term], i) => {
+    const g = GLOSSARY.find((x) => x.term === term);
+    if (!g) return;
+    if (i) out.append(" · ");
+    out.append(el("button", { class: "term", type: "button", "aria-label": `What does \u201c${shown}\u201d mean?`, onClick: (e) => { e.stopPropagation(); openTerm(g); } }, shown));
+  });
+  return out;
+}
 export function termify(text) {
   const out = [];
   let rest = String(text ?? "");

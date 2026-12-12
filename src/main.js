@@ -1,6 +1,6 @@
 // main.js — entry point / boot.
 import { applyTheme, applyGuidance, applyRain, applyTextSize, applyInterface } from "./settings.js";
-import { bindGlobalKeys, bindSwipe, bindOfflineChip, bindAmbient } from "./ui.js";
+import { bindGlobalKeys, bindSwipe, bindOfflineChip, bindAmbient, bindTapGuard } from "./ui.js";
 import { bindPalette } from "./quick.js";
 import { skyline } from "./art.js";
 import { mountSprite } from "./icons.js";
@@ -50,6 +50,7 @@ function boot() {
   bindPalette();
   bindAmbient();
   bindSwipe();
+  bindTapGuard();
   dismissSplash();
   registerServiceWorker();
   // Cloud sync boots asynchronously; the app is fully usable before/without it.

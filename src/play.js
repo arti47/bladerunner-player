@@ -162,8 +162,8 @@ export function renderPlayPanel(root, ctx) {
       st.caseOpen ? el("button", { class: "vn__kit vn__book", type: "button", "data-bot": "play-notebook", "aria-label": `Notebook — ${notebookCount()} entries in this case`, onClick: openNotebook },
         el("span", { class: "vn__kit-icon", "aria-hidden": "true" }, "✍"), el("span", { class: "vn__book-text" }, "Notebook"),
         notebookCount() ? el("span", { class: "vn__count", "aria-hidden": "true" }, String(notebookCount())) : null) : null,
-      el("button", { class: "vn__kit", type: "button", "aria-label": "Kit — every Solo tool and table", onClick: openKit },
-        el("span", { class: "vn__kit-icon", "aria-hidden": "true" }, "📋"), "Kit"));
+      el("button", { class: "vn__kit", type: "button", "aria-label": "Tools — every Solo tool and table", onClick: openKit },
+        el("span", { class: "vn__kit-icon", "aria-hidden": "true" }, "📋"), "Tools"));
   }
   function openKit() { st.panel = st.lastKit || "case"; save(); rerender(); window.scrollTo(0, 0); }
   // A portrait set into a scene (a witness on the street, a suspect in the box).

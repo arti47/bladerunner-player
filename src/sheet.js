@@ -8,7 +8,7 @@ import * as D from "../data.js";
 import * as R from "./rules.js";
 import { maxHealth, maxResolve, reclampVitals, isBrokenByDamage, isBrokenByStress, downtimeLimitFor, applyInvestigationShift, applyDowntimeShift } from "./derived.js";
 import { Store, RollLog, advanceSoloShift } from "./store.js";
-import { showToast, confirmModal, promptModal, modal, sectionTitle, rollLogCard, guidanceChip, undoToast, howNote, placeHow } from "./ui.js";
+import { showToast, confirmModal, promptModal, modal, sectionTitle, rollLogCard, guidanceChip, undoToast, howNote, placeHow, termLegend } from "./ui.js";
 import { navigate } from "./router.js";
 import { Settings } from "./settings.js";
 import { openSkillRoll, openWeaponPicker, proceduralRoll, openOpposedSkillRoll, npcProceduralRoll } from "./roller.js";
@@ -341,7 +341,8 @@ function resourcesBlock(ch, commit) {
     counter("Promotion", "promotionPoints", ch, commit, "PP earned on the job — spend on gear & specialties.", "badge"),
     counter("Chinyen", "chinyenPoints", ch, commit, "Black-market currency.", "coin"),
     counter("Humanity", "humanityPoints", ch, commit, "Compassion points — spend to raise skills in Downtime.", "hand"));
-  const block = el("div", { class: "sheet__sub" }, sectionTitle("Resources"), rows);
+  const block = el("div", { class: "sheet__sub" }, sectionTitle("Resources"), rows,
+    termLegend([["Promotion Points (PP)", "Promotion Points"], ["Chinyen", "Chinyen Points"], ["Humanity", "Humanity Points"], ["Health", "Health"], ["Resolve", "Resolve"]]));
   if (ch.nature === "replicant")
     block.append(el("div", { class: "muted sheet__note" }, `Baseline Tests failed: ${ch.state.baselineFails || 0}`));
   return block;
@@ -417,6 +418,7 @@ function skillsSection(ch, arch, rerender) {
   }
   return el("div", { class: "card" }, sectionTitle("Skills"),
     el("p", { class: "muted sheet__note", title: D.LEVELS.map((l) => `${l} ${D.SKILL_LEVEL_DESC[l]}`).join(" · ") }, "Tap to roll."), list,
+    termLegend([["d6–d12", "Die sizes (d6–d12)"], ["Push", "Push"], ["Base Dice", "Base Dice"]]),
     el("div", { class: "inv__actions" },
       el("button", { class: "btn btn--sm btn--roll", title: "Stealth vs Observation, Manipulation vs Insight, Interrogation vs Stamina, the Voight-Kampff test — only the initiator may push.",
         onClick: () => openOpposedSkillRoll(ch, rerender) }, "⚖ Opposed roll")));

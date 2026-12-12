@@ -130,7 +130,7 @@ module.exports = {
     { word: "Archetype", plain: "your detective's type" }, { word: "Specialty", plain: "a special talent" },
     { word: "Hypothesis", plain: "your theory of who did it" }, { word: "Discovery Check", plain: "a roll to find a new lead" },
     { word: "Baseline Test", plain: "a Replicant's loyalty check" }, { word: "initiative", plain: "turn order" },
-    { word: "Kit", plain: "the full toolbox" }, { word: "d12", plain: "a twelve-sided die" },
+    { word: "d12", plain: "a twelve-sided die" },
     { word: "d6", plain: "a six-sided die" }, { word: "Engaged", plain: "close enough to touch" },
   ],
   explained: ".term, .how, .hint, .glossary, [data-gloss]",

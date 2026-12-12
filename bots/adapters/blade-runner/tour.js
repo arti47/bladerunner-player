@@ -143,7 +143,7 @@ async function setToggle(ctx, bot, key, on) {
 async function kitTab(ctx, bot, key) {
   await F.nav(ctx, bot, "case");
   await wait(ctx, 200);
-  if (!(await ctx.screen.has("tab", { key }))) { await press(ctx, /^Kit/, { optional: true }); await wait(ctx, 250); }
+  if (!(await ctx.screen.has("tab", { key }))) { await press(ctx, /^(Tools|Kit)/, { optional: true }); await wait(ctx, 250); }
   if (!(await ctx.screen.has("tab", { key }))) { await ctx.find("stall", `No Solo tab "${key}"`, "", bot); return false; }
   await ctx.screen.tap("tab", { where: { key } });
   await wait(ctx, 250);

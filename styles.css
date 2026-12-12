@@ -2283,3 +2283,28 @@ body:has(.panel--play) .fab { display: none; }
 .nb__tag { font-family: var(--font-mono); font-size: var(--fs-2xs); text-transform: uppercase; color: var(--amber); border: 1px dashed color-mix(in srgb, var(--amber) 55%, var(--line)); border-radius: var(--r-sm); padding: 2px 4px; text-align: center; align-self: start; }
 .nb__mine { margin: 2px 0 0; padding-left: var(--sp-2); border-left: 2px solid var(--cyan); font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
 .nb__acts { margin-top: var(--sp-1); }
+
+/* ---- UX bots fixes (2026-12-12) ---- */
+/* A short phone (≤ 640px tall): the deal art pushed "Roll me a whole Blade Runner" under the
+   sticky wizard bar. The art goes; the button sits above the fold. */
+@media (max-height: 640px) {
+  .deal__art { display: none; }
+  .deal__title { font-size: var(--fs-xl); }
+}
+/* Tap targets (44px; WCAG 2.5.5). The step dots keep a small drawn circle inside a full-height
+   hit area — ten across a 360px screen leaves ~32px of width each, so the height carries it. */
+.wiz__dot-btn, .wiz__dot--done .wiz__dot-btn, .wiz__dot--now .wiz__dot-btn {
+  position: relative; isolation: isolate; width: 32px; height: 44px; border: 0; background: none; box-shadow: none; }
+.wiz__dot-btn::before { content: ""; position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; transform: translate(-50%, -50%);
+  border-radius: 50%; border: 1.5px solid var(--line-strong); background: var(--panel); z-index: -1; }
+.wiz__dot--done .wiz__dot-btn::before { background: var(--amber); border-color: var(--amber); }
+.wiz__dot--now .wiz__dot-btn::before { border-color: var(--amber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 22%, transparent); }
+@media (pointer: coarse) { .wiz__dot--done .wiz__dot-btn { width: 32px; height: 44px; } .wiz__dot--done .wiz__dot-btn::before { width: 30px; height: 30px; } }
+.vn__who { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-1); }
+.combatant__vitals .stepper__ctrl .btn { min-width: 44px; min-height: 44px; }
+.rules__cats .chip { min-height: 44px; min-width: 44px; justify-content: center; }
+/* The review's Create bar comes first in reading order and is drawn at the foot. */
+.wizard--review { display: flex; flex-direction: column; }
+.wizard--review > .wiz__nav { order: 10; }
+.wizard--review > .wiz__why { order: 11; }
+.term-legend { margin: var(--sp-2) 0 0; line-height: 1.9; }

@@ -151,7 +151,7 @@ function detectiveList() {
 function caseFileList() {
   const files = Cases.read().files;
   if (!files.length) return el("div", { class: "card" }, emptyScene("leads", "empty-scene--center"),
-    el("p", { class: "muted empty empty--pen" }, "No closed cases yet. Close one from Case ▸ Kit ▸ Wrap, or by solving it."));
+    el("p", { class: "muted empty empty--pen" }, "No closed cases yet. Close one from Case ▸ Tools ▸ Wrap, or by solving it."));
   const list = el("div", { class: "files__cases" });
   for (const f of files) {
     const solved = isSolved(f.culprit);
