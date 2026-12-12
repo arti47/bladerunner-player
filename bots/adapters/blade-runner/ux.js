@@ -53,8 +53,7 @@ module.exports = {
     { id: "sheet-roll", goal: "Roll a skill from your detective's sheet and close the result", budget: { taps: 8, seconds: 30 },
       async run(u) {
         await firstRun(u);
-        await u.tap("Skills");                           // the sheet's Skills page
-        await u.wait(400);                               // (it slides in)
+        if (await u.sees("Skills")) { await u.tap("Skills"); await u.wait(400); }   // phone: the Skills page slides in (a tablet shows every page)
         await u.tap({ css: "[aria-label='Roll Observation']", label: "Observation" }, { result: true });
         await u.tap("Done", { why: "The roll result needs a way on" });
         await u.expect("[aria-label='Roll Observation']", "Back on the sheet after the roll");
@@ -65,6 +64,7 @@ module.exports = {
         await openCase(u);
         if (await u.sees("Notebook")) {                  // Rookie: the play bar's notebook
           await u.tap({ css: "[aria-label^='Notebook']", label: "Notebook" });
+          if (!(await u.sees("Add the line"))) await u.tap({ css: "[aria-label^='Notebook']", label: "Notebook" });   // a double tap can close it again
           await u.type(".modal textarea", "The doorman lied about the time.");
           await u.tap("Add the line");
           await u.expect("Written in your notes", "The app says where the line went");
@@ -78,6 +78,7 @@ module.exports = {
     { id: "look-up", goal: "Look up what pushing a roll means in the rules", budget: { taps: 5, seconds: 25 },
       async run(u) {
         await u.tap({ css: "#nav [aria-label=Menu]", label: "Menu" });
+        if (!(await u.sees("Rules"))) await u.tap({ css: "#nav [aria-label=Menu]", label: "Menu" });   // a double tap can close the menu again
         await u.tap("Rules");
         await u.type("[aria-label='Search rules'], input[type=search]", "push", { odd: false });
         await u.expect("mark", "The rules highlight what matched");
@@ -94,6 +95,7 @@ module.exports = {
         await u.tap("Draw initiative & begin");
         // The fight stage: tap the rival to attack them with whoever is acting.
         await u.tap({ css: "[data-bot=fight-token][data-bot-canhit='1']", label: "the rival on the fight stage" });
+        if (!(await u.sees("Cancel"))) await u.tap({ css: "[data-bot=fight-token][data-bot-canhit='1']", label: "the rival on the fight stage" });   // a double tap can close the picker
         await u.tap({ css: ".modal [data-bot=weapon-pick]", label: "a weapon" });
         if (await u.sees("Cancel") && await u.sees("Attack")) await u.tap({ css: ".modal [data-bot=attack-go]", label: "Attack" }, { result: true });
         if (await u.sees("Apply")) await u.tap({ css: ".modal [data-bot=apply-damage]", label: "Apply damage" });
@@ -109,7 +111,9 @@ module.exports = {
     { id: "theme", goal: "Switch the app to the light theme", budget: { taps: 5, seconds: 20 },
       async run(u) {
         await u.tap({ css: "#nav [aria-label=Menu]", label: "Menu" });
+        if (!(await u.sees("Settings"))) await u.tap({ css: "#nav [aria-label=Menu]", label: "Menu" });   // a double tap can close the menu again
         await u.tap("Settings");
+        if (!(await u.sees("Light"))) { await u.tap({ css: "#nav [aria-label=Menu]", label: "Menu" }); await u.tap("Settings"); }   // a double tap on Settings can land on the screen beneath
         await u.tap("Light");
         await u.expect("[data-theme=light]", "The theme changes");
       } },
