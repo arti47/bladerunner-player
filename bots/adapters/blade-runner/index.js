@@ -178,6 +178,8 @@ module.exports = {
     return out;
   },
 
+  // The UX bots (npx play-bots ux): newcomer tasks by visible label, jargon, screen selectors.
+  ux: require("./ux"),
   // The AI player's driver (npx play-bots drive …).
   drive: {
     route: "() => location.hash.slice(1) || 'home'",
