@@ -15,7 +15,7 @@
 import * as S from "../data-solo.js";
 import * as D from "../data.js";
 import { el, rollDie, successesFor, outcomeSummary } from "./core.js";
-import { showToast, promptModal, sectionTitle, termify, hint, typeText, modal } from "./ui.js";
+import { showToast, promptModal, sectionTitle, termify, hint, typeText, modal, explainTerm } from "./ui.js";
 import { lookupRange, rollColumn, skill as findSkill } from "./rules.js";
 import { Store, RollLog } from "./store.js";
 import { maxHealth, maxResolve } from "./derived.js";
@@ -157,13 +157,16 @@ export function renderPlayPanel(root, ctx) {
       ch ? el("button", { class: "vn__who", type: "button", title: "Open your sheet", onClick: () => navigate("sheet") }, ch.name) : null,
       ch ? pill("vn__pill--health", "♥", meter(ch.state.health, maxHealth(ch), "health"), `${ch.state.health}/${maxHealth(ch)}`) : null,
       ch ? pill("vn__pill--resolve", "◈", meter(ch.state.resolve, maxResolve(ch), "resolve"), `${ch.state.resolve}/${maxResolve(ch)}`) : null,
-      st.caseOpen ? pill("vn__pill--shift", shiftClock(st.shiftNo || 1, D.SHIFTS_PER_DAY, "sclock--xs"), `S${st.shiftNo || 1}`) : null,
-      st.caseOpen ? pill("vn__pill--timer", "⏱", st.timerDie) : null,
+      // The Shift and the timer are game words too: each pill opens its meaning. [UX bots]
+      st.caseOpen ? el("button", { class: "vn__pill vn__pill--shift term", type: "button", "aria-label": `Shift ${st.shiftNo || 1} — what is a Shift?`, onClick: () => explainTerm("Shift") },
+        shiftClock(st.shiftNo || 1, D.SHIFTS_PER_DAY, "sclock--xs"), el("span", { class: "vn__pill-word" }, "Shift "), el("span", { class: "vn__pill-abbr", "aria-hidden": "true" }, "S"), String(st.shiftNo || 1)) : null,
+      st.caseOpen ? el("button", { class: "vn__pill vn__pill--timer term", type: "button", "aria-label": `Danger timer ${st.timerDie} — what is the Countdown?`, onClick: () => explainTerm("Countdown Event Check") },
+        "⏱", st.timerDie) : null,
       st.caseOpen ? el("button", { class: "vn__kit vn__book", type: "button", "data-bot": "play-notebook", "aria-label": `Notebook — ${notebookCount()} entries in this case`, onClick: openNotebook },
         el("span", { class: "vn__kit-icon", "aria-hidden": "true" }, "✍"), el("span", { class: "vn__book-text" }, "Notebook"),
         notebookCount() ? el("span", { class: "vn__count", "aria-hidden": "true" }, String(notebookCount())) : null) : null,
       el("button", { class: "vn__kit", type: "button", "aria-label": "Tools — every Solo tool and table", onClick: openKit },
-        el("span", { class: "vn__kit-icon", "aria-hidden": "true" }, "📋"), "Tools"));
+        el("span", { class: "vn__kit-icon", "aria-hidden": "true" }, "📋"), el("span", { class: "vn__kit-text" }, "Tools")));
   }
   function openKit() { st.panel = st.lastKit || "case"; save(); rerender(); window.scrollTo(0, 0); }
   // A portrait set into a scene (a witness on the street, a suspect in the box).

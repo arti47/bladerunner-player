@@ -2308,3 +2308,26 @@ body:has(.panel--play) .fab { display: none; }
 .wizard--review > .wiz__nav { order: 10; }
 .wizard--review > .wiz__why { order: 11; }
 .term-legend { margin: var(--sp-2) 0 0; line-height: 1.9; }
+/* Follow-ups: the hint's Got it is a 44px target; tappable words read inline (inline targets
+   are exempt from the size rule); the play bar's name never shrinks to nothing; a landscape
+   phone keeps the wizard's bar in the flow so it cannot cover the step. */
+.hint__ok { min-height: 44px; padding: 0 var(--sp-3); }
+.term { display: inline; }
+.vn__pill.term { display: inline-flex; text-decoration: none; cursor: help; min-height: 44px; padding: 0 2px; }
+.vn__who { flex: 0 0 auto; min-width: 3.5em; }
+@media (max-height: 500px) { .wiz__nav { position: static; } }
+/* A narrow phone: the play bar keeps every item on screen — Tools shows its icon, the Shift
+   reads "S12", the pills drop their icons; the hidden words stay readable to a screen reader. */
+.vn__pill-abbr { display: none; }
+@media (max-width: 400px) {
+  .vn__bar { gap: 4px; }
+  .vn__who { min-width: 3em; max-width: 22%; }
+  .vn__kit-text, .vn__pill-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .vn__pill-abbr { display: inline; }
+  .vn__pill--shift .sclock, .vn__pill--timer .i { display: none; }
+  .vn__kit { padding-left: var(--sp-2); padding-right: var(--sp-2); }
+}
+@media (max-width: 340px) {
+  .vn__bar { gap: 2px; padding-left: var(--sp-3); padding-right: var(--sp-3); }
+  .vn__who { min-width: 2.5em; max-width: 15%; }
+}

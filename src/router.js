@@ -27,7 +27,7 @@ const TABS = [
 ];
 const MENU = [
   { route: "home", label: "Home", icon: "home", sub: "Your detective and your case" },
-  { route: "combat", label: "Combat tracker", icon: "attack", sub: "Initiative, wounds, chases" },
+  { route: "combat", label: "Combat tracker", icon: "attack", sub: "Turn order, wounds, chases" },
   { route: "rules", label: "Rules", icon: "library", sub: "Search any word" },
   { route: "tutorial", label: "How to play", icon: "book", sub: "Walkthroughs and cheat sheet" },
   { route: "gm", label: "GM screen", icon: "gm", sub: "Run the table", gate: () => Settings.gm() },

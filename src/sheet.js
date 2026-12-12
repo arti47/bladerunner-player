@@ -8,7 +8,7 @@ import * as D from "../data.js";
 import * as R from "./rules.js";
 import { maxHealth, maxResolve, reclampVitals, isBrokenByDamage, isBrokenByStress, downtimeLimitFor, applyInvestigationShift, applyDowntimeShift } from "./derived.js";
 import { Store, RollLog, advanceSoloShift } from "./store.js";
-import { showToast, confirmModal, promptModal, modal, sectionTitle, rollLogCard, guidanceChip, undoToast, howNote, placeHow, termLegend } from "./ui.js";
+import { showToast, confirmModal, promptModal, modal, sectionTitle, rollLogCard, guidanceChip, undoToast, howNote, placeHow, termLegend, termify } from "./ui.js";
 import { navigate } from "./router.js";
 import { Settings } from "./settings.js";
 import { openSkillRoll, openWeaponPicker, proceduralRoll, openOpposedSkillRoll, npcProceduralRoll } from "./roller.js";
@@ -264,7 +264,7 @@ function sheetHeader(ch, arch, y, commit) {
     el("label", { class: "sheet__portrait-wrap", for: "portrait-file", title: "Change portrait" }, portrait, fileInput),
     el("div", { class: "sheet__id" },
       el("h1", { class: "card__title sheet__name" }, ch.name),
-      el("div", { class: "muted sheet__kind" }, natureMark(ch.nature), emblem(ch.archetype), `${titleCase(ch.nature)} · ${arch?.name || "—"} · ${y?.name || "—"}`),
+      el("div", { class: "muted sheet__kind" }, natureMark(ch.nature), emblem(ch.archetype), ...termify(`${titleCase(ch.nature)} · ${arch?.name || "—"} · ${y?.name || "—"}`)),
       ch.identity.portraitUrl
         ? el("button", { class: "btn btn--sm btn--ghost", onClick: () => commit((c) => { c.identity.portraitUrl = ""; }) }, "Remove portrait")
         : null),
@@ -418,7 +418,7 @@ function skillsSection(ch, arch, rerender) {
   }
   return el("div", { class: "card" }, sectionTitle("Skills"),
     el("p", { class: "muted sheet__note", title: D.LEVELS.map((l) => `${l} ${D.SKILL_LEVEL_DESC[l]}`).join(" · ") }, "Tap to roll."), list,
-    termLegend([["d6–d12", "Die sizes (d6–d12)"], ["Push", "Push"], ["Base Dice", "Base Dice"]]),
+    termLegend([["d6–d12", "Die sizes (d6–d12)"], ["Push", "Push"], ["Base Dice", "Base Dice"], ...(Settings.solo() ? [["Discovery Check", "Discovery Check"]] : [])]),
     el("div", { class: "inv__actions" },
       el("button", { class: "btn btn--sm btn--roll", title: "Stealth vs Observation, Manipulation vs Insight, Interrogation vs Stamina, the Voight-Kampff test — only the initiator may push.",
         onClick: () => openOpposedSkillRoll(ch, rerender) }, "⚖ Opposed roll")));

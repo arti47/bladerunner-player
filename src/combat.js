@@ -8,7 +8,7 @@ import * as D from "../data.js";
 import { NPCS } from "../data-npcs.js";
 import { Store, Combat } from "./store.js";
 import { maxHealth, reclampVitals } from "./derived.js";
-import { modal, showToast, confirmModal, undoToast, rowMenu } from "./ui.js";
+import { modal, showToast, confirmModal, undoToast, rowMenu, termLegend } from "./ui.js";
 import { Sync } from "./sync.js";
 import { rollCombatAttack, rollCombatSkill, armorForCombatant as armorFor, rollCritOnCombatant, rollCombatDeathProcedure } from "./roller.js";
 import { renderChaseCard } from "./chase.js";
@@ -76,6 +76,7 @@ export function renderCombat(mount) {
   add.append(el("button", { class: "btn btn--sm", "data-bot": "combat-add-pc", onClick: () => addActivePc(commit) }, "＋ Add my character"));
   add.append(el("button", { class: "btn btn--sm", "data-bot": "combat-add-npc", onClick: () => addNpc(commit) }, "＋ Add adversary"));
   controls.append(add);
+  controls.append(termLegend([["Health", "Health"], ["Initiative", "Initiative card"], ["Push", "Push"], ["Base Dice", "Base Dice"], ["d6–d12", "Die sizes (d6–d12)"], ["Replicant", "Replicant"]]));
   wrap.append(controls);
 
   // ---- combatant list -----------------------------------------------------

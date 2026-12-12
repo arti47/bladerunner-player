@@ -638,6 +638,8 @@ export function termify(text) {
   out.push(rest);
   return out.filter((x) => x !== "");
 }
+// Open a glossary term's meaning by its name (status pills that are words too).
+export function explainTerm(term) { const g = GLOSSARY.find((x) => x.term === term); if (g) openTerm(g); }
 function openTerm(g) {
   modal({ title: g.term, render(body, close) {
     body.append(el("p", { class: "term-def" }, g.text),

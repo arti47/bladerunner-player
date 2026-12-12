@@ -708,6 +708,7 @@ export const GLOSSARY = [
   { term: "Initiative card", text: "A drawn number that fixes the order of a fight. Low numbers act first, and the order holds for the whole fight." },
   { term: "Engaged", text: "Close enough to hit each other by hand. The other range bands step outward from there." },
   { term: "Prey / pursuer", text: "The two sides of a chase — the one running and the one chasing." },
+  { term: "Discovery Check", text: "A house-aid roll on the Case Board (not from the rulebook). A good investigative roll can bank one; spending it may turn up a new clue, a new suspect or a link between them." },
   { term: "Replicant", text: "An artificial human. A Replicant detective is tougher in body and more fragile in mind, and every push costs stress, never Health." },
   { term: "Archetype", text: "Your detective's line of work. It decides which attribute and skills are key, the specialties you can take and your starting Chinyen." },
   { term: "Die sizes (d6–d12)", text: "A d6 is a six-sided die, a d12 a twelve-sided one. Every attribute and skill grade rolls one: the better the grade, the bigger the die." },

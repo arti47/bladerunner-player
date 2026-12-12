@@ -734,6 +734,15 @@ reads an undefined custom property or if any text role drops below WCAG AA.
   and PP links to Promotion Points. The toolbox button is **Tools** (was Kit). On the wizard's
   review the Create bar comes first in reading order and is drawn at the foot (`.wizard--review`).
   The fight-stage tokens lost their invalid `listitem` role.
+  **Follow-ups (same day):** the play bar's **Shift** and **timer** pills are buttons that open
+  their glossary meaning (`explainTerm()` in `ui.js`); below 400 px the bar compacts (Tools shows
+  its icon, the Shift reads "S12", the pills drop their icons, hidden words stay spoken) so every
+  item stays on screen at 320 px — the crowding had been squeezing the name to a few pixels; the
+  sheet header's *Human/Replicant* is a tappable word; the combat tracker has a Words line; the
+  Menu calls the tracker "Turn order, wounds, chases"; a hint's *Got it* is 44 px; tappable words
+  render inline; Settings ends in a sticky **Done** (back to the case in Solo Mode, else Home);
+  on a landscape phone (≤ 500 px tall) the wizard's bar is no longer sticky; new glossary entry
+  *Discovery Check* (house aid), linked from the Skills page's Words line in Solo Mode.
 - **Dice** wear their type: `die--d6|d8|d10|d12` silhouette + a `d10` size tag, and an
   `aria-label` naming die, face and result (`dieNode()` in `roller.js`).
 

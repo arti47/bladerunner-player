@@ -5157,3 +5157,44 @@ test("UX bots fixes: ghost taps, Next turn on a combat result and at the thumb, 
   assert.deepEqual(errs, []);
   await ctx.close();
 });
+
+test("UX follow-ups: play-bar pills explain themselves and everything fits at 360px, sheet header and combat explain their words, Got it is 44px, Settings has a way back", async (t) => {
+  if (unavailable) return t.skip(unavailable);
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } });
+  const p = await ctx.newPage();
+  await p.route("**", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+  const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(`${base}/index.html#home`, { waitUntil: "load" });
+  await p.evaluate(async () => {
+    localStorage.clear(); localStorage.setItem("brp:settings", JSON.stringify({ theme: "dark", solo: true }));
+    const { Store } = await import("/src/store.js"); const { normalizeCharacter } = await import("/src/derived.js");
+    Store.setActiveId(Store.save(normalizeCharacter({ name: "Wilhelmina Kowalczyk-Ortega", nature: "replicant", archetype: "enforcer", years: "rookie" })).id);
+    localStorage.setItem("brp:solo", JSON.stringify({ panel: "play", caseOpen: { no: 1, title: "Kidnapping", assignment: "x", opened: Date.now() }, shiftNo: 12, timerDie: "D12/D10" }));
+  });
+  await p.goto(`${base}/index.html?f1#solo`, { waitUntil: "load" }); await p.waitForTimeout(500);
+  const fit = await p.evaluate(() => { const bar = document.querySelector(".vn__bar").getBoundingClientRect(); return [...document.querySelectorAll(".vn__bar > *")].map((e) => { const r = e.getBoundingClientRect(); return { cls: e.className, w: Math.round(r.width), out: r.right > bar.right + 1 }; }); });
+  assert.ok(fit.every((x) => !x.out), `every play-bar item fits at 360px: ${JSON.stringify(fit)}`);
+  assert.ok(fit.find((x) => /vn__who/.test(x.cls)).w >= 44, "the name keeps a readable width");
+  await p.setViewportSize({ width: 320, height: 568 }); await p.reload({ waitUntil: "load" }); await p.waitForTimeout(400);
+  const fit320 = await p.evaluate(() => { const bar = document.querySelector(".vn__bar").getBoundingClientRect(); return [...document.querySelectorAll(".vn__bar > *")].map((e) => { const r = e.getBoundingClientRect(); return { cls: e.className, w: Math.round(r.width), out: r.right > bar.right + 1 }; }); });
+  assert.ok(fit320.every((x) => !x.out), `every play-bar item fits at 320px: ${JSON.stringify(fit320)}`);
+  await p.setViewportSize({ width: 360, height: 740 }); await p.reload({ waitUntil: "load" }); await p.waitForTimeout(400);
+  await p.locator(".vn__pill--shift").click(); await p.waitForTimeout(250);
+  assert.equal(await p.locator('[data-bot="dialog"]').getAttribute("data-bot-title"), "Shift", "the Shift pill explains a Shift");
+  await p.keyboard.press("Escape");
+  await p.locator(".vn__pill--timer").click(); await p.waitForTimeout(250);
+  assert.equal(await p.locator('[data-bot="dialog"]').getAttribute("data-bot-title"), "Countdown Event Check", "the timer pill explains the Countdown");
+  await p.keyboard.press("Escape");
+  const ok = p.locator(".hint__ok").first();
+  if (await ok.count()) { const b = await ok.boundingBox(); assert.ok(b.height >= 44, `Got it is 44px tall (${b.height})`); }
+  await p.goto(`${base}/index.html?f2#sheet`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  assert.equal(await p.locator(".sheet__kind .term", { hasText: "Replicant" }).count(), 1, "the sheet header explains Replicant");
+  await p.goto(`${base}/index.html?f3#combat`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  const cw = await p.$$eval(".term-legend .term", (b) => b.map((x) => x.textContent));
+  for (const w of ["Health", "Initiative", "Push", "d6–d12"]) assert.ok(cw.includes(w), `the tracker explains ${w}`);
+  await p.goto(`${base}/index.html?f4#settings`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  await p.locator(".next-bar .btn").click(); await p.waitForTimeout(300);
+  assert.match(await p.evaluate(() => location.hash), /solo/, "Settings' Done goes back to the case");
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
