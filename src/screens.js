@@ -370,7 +370,7 @@ export function renderSettings(mount) {
         el("p", {}, `${D.META.game} · ${D.META.scope}`),
         el("p", {}, "A personal play aid built from your own rulebooks. Numbers and mechanics are extracted; flavor text is paraphrased. Not affiliated with or endorsed by the publisher or rights-holders."))),
     // Settings save as you change them; Done is the way back into play. [UX bots, 2026-12-12]
-    el("div", { class: "next-bar" }, el("button", { class: "btn btn--primary", onClick: () => navigate(Settings.solo() ? "solo" : "home") }, Settings.solo() ? "Done — back to the case" : "Done"))));
+    el("div", { class: "next-bar" }, el("button", { class: "btn btn--primary", onClick: () => navigate(Settings.solo() ? "solo" : "home") }, Settings.solo() ? "Done — back to the case" : "Done — back to Home"))));
 }
 // An inset group: eyebrow heading over a stack of rows/cards.
 function group(title, ...blocks) {

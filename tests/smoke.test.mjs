@@ -5193,8 +5193,12 @@ test("UX follow-ups: play-bar pills explain themselves and everything fits at 36
   const cw = await p.$$eval(".term-legend .term", (b) => b.map((x) => x.textContent));
   for (const w of ["Health", "Initiative", "Push", "d6–d12"]) assert.ok(cw.includes(w), `the tracker explains ${w}`);
   await p.goto(`${base}/index.html?f4#settings`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  assert.match(await p.locator(".next-bar .btn").textContent(), /back to/i, "Settings' way back says where it goes (a bare Done reads as a close button)");
   await p.locator(".next-bar .btn").click(); await p.waitForTimeout(300);
   assert.match(await p.evaluate(() => location.hash), /solo/, "Settings' Done goes back to the case");
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem("brp:settings")); s.solo = false; localStorage.setItem("brp:settings", JSON.stringify(s)); });
+  await p.goto(`${base}/index.html?f5#settings`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  assert.equal((await p.locator(".next-bar .btn").textContent()).trim(), "Done — back to Home", "outside Solo Mode it names Home");
   assert.deepEqual(errs, []);
   await ctx.close();
 });
