@@ -1,6 +1,6 @@
 ---
 name: play-bots
-description: How this project's play bots work (play-bots 1.3.1, adapter bots/adapters/blade-runner) — running them, reading the report, porting or extending the adapter, the AI playtester, the UX bots (is the app easy to use?), and updating play-bots. Use when the user asks about the bots, bot tests, play testing, a bot report, UX / usability / "people get stuck", or a change that touches controls the bots use.
+description: How this project's play bots work (play-bots 1.3.2, adapter bots/adapters/blade-runner) — running them, reading the report, porting or extending the adapter, the AI playtester, the UX bots (is the app easy to use?), and updating play-bots. Use when the user asks about the bots, bot tests, play testing, a bot report, UX / usability / "people get stuck", or a change that touches controls the bots use.
 ---
 
 # Play bots in this project
