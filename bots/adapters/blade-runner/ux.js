@@ -152,7 +152,13 @@ module.exports = {
   update: { sw: "service-worker.js", prompt: ".toast--action" },
   screens: ["home", "wizard", "sheet", "solo", "combat", "rules", "settings"],
   ends: [],
-  accept: [],
+  // Accepted with the owner (2026-12-12), each with its reason:
+  accept: [
+    // play-bots 1.3.1 fakes a deploy by intercepting service-worker.js, but Chromium's update
+    // check bypasses that interception, so no new version is ever served. The app's prompt
+    // works (tests/update.test.mjs; a real on-disk change shows it). Remove once play-bots fixes it.
+    { kind: "no-update-prompt" },
+  ],
   quiz: [
     { q: "How much Health does your detective have right now?", answer: "() => { const v = document.querySelector('[data-bot=play-status], [data-bot=sheet-vitals]'); return v ? v.dataset.botHealth + ' of ' + v.dataset.botHmax : ''; }" },
     { q: "What does a die need to show to count as a success?", answer: "() => '6 or higher (10 or higher counts twice)'" },
