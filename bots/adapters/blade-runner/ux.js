@@ -4,7 +4,14 @@
    personas scale them. Modelled on dragonbane-player's bots/adapters/dragonbane/ux.js. */
 
 // First launch: the cold open's one button, a dealt detective, create it (lands on the sheet).
+// On a repeat (u.attempt 2, 3) the detective already exists: the app reopens on the case, so go to
+// the sheet the way a returning player would.
 async function firstRun(u) {
+  if (u.attempt > 1 || !(await u.sees("Just start playing"))) {
+    await u.tap({ css: "#nav [aria-label=Detective]", label: "Detective" });
+    await u.wait(300);
+    return;
+  }
   await u.tap("Just start playing");
   await u.tap("Roll me a whole Blade Runner");
   await u.tap("Create Blade Runner");
@@ -17,6 +24,14 @@ async function firstRun(u) {
 async function openCase(u) {
   await u.tap({ css: "#nav [aria-label=Case]", label: "Case" });
   if (await u.sees("Got it")) await u.tap("Got it");
+  // A repeat: the case from last time is still open — stand in a place again.
+  if (!(await u.sees("Get me a case"))) {
+    if (await u.sees("Look the place over")) return;
+    await u.tap({ tag: "play-choice", label: "a place to go" });
+    while (await u.sees("Go in")) await u.tap("Go in");
+    if (await u.sees("Got it")) await u.tap("Got it");
+    return;
+  }
   await u.tap("Get me a case");
   await u.tap("Take the case");                       // accept the briefing…
   // …and keep its suggested name (a quick double tap may already have done it)
@@ -31,6 +46,17 @@ async function openCase(u) {
   if (await u.sees("Got it")) await u.tap("Got it");
   await u.tap({ tag: "play-choice", label: "a place to go" });
   while (await u.sees("Go in")) await u.tap("Go in");  // an event on the way, then arriving
+}
+
+// The fight stage: tap the rival to attack them with whoever is acting.
+async function attack(u) {
+  await u.tap({ css: "[data-bot=fight-token][data-bot-canhit='1']", label: "the rival on the fight stage" });
+  if (!(await u.sees("Cancel"))) await u.tap({ css: "[data-bot=fight-token][data-bot-canhit='1']", label: "the rival on the fight stage" });   // a double tap can close the picker
+  await u.tap({ css: ".modal [data-bot=weapon-pick]", label: "a weapon" });
+  if (await u.sees("Cancel") && await u.sees("Attack")) await u.tap({ css: ".modal [data-bot=attack-go]", label: "Attack" }, { result: true });
+  if (await u.sees("Apply")) await u.tap({ css: ".modal [data-bot=apply-damage]", label: "Apply damage" });
+  if (await u.sees("Done")) await u.tap("Done");
+  await u.expect("Next turn", "The fight carries on");
 }
 
 // A guided roll's result card: keep the find, or (on a failure) let it go — a way on, never only ✕.
@@ -88,19 +114,14 @@ module.exports = {
         await firstRun(u);
         await u.tap({ css: "#nav [aria-label=Menu]", label: "Menu" });
         await u.tap("Combat tracker");
+        // A repeat: last time's fight is still on — attack again.
+        if (await u.sees("Next turn")) { await attack(u); return; }
         await u.tap("Add my character");
         await u.tap("Add adversary");
         if (!(await u.sees("Street Thug"))) await u.tap("Add adversary");   // a double tap can close the picker again
         await u.tap("Street Thug");
         await u.tap("Draw initiative & begin");
-        // The fight stage: tap the rival to attack them with whoever is acting.
-        await u.tap({ css: "[data-bot=fight-token][data-bot-canhit='1']", label: "the rival on the fight stage" });
-        if (!(await u.sees("Cancel"))) await u.tap({ css: "[data-bot=fight-token][data-bot-canhit='1']", label: "the rival on the fight stage" });   // a double tap can close the picker
-        await u.tap({ css: ".modal [data-bot=weapon-pick]", label: "a weapon" });
-        if (await u.sees("Cancel") && await u.sees("Attack")) await u.tap({ css: ".modal [data-bot=attack-go]", label: "Attack" }, { result: true });
-        if (await u.sees("Apply")) await u.tap({ css: ".modal [data-bot=apply-damage]", label: "Apply damage" });
-        if (await u.sees("Done")) await u.tap("Done");
-        await u.expect("Next turn", "The fight carries on");
+        await attack(u);
       } },
     { id: "rest", goal: "Take a Downtime Shift to recover", budget: { taps: 6, seconds: 25 },
       async run(u) {
@@ -132,6 +153,18 @@ module.exports = {
     { word: "Baseline Test", plain: "a Replicant's loyalty check" }, { word: "initiative", plain: "turn order" },
     { word: "d12", plain: "a twelve-sided die" },
     { word: "d6", plain: "a six-sided die" }, { word: "Engaged", plain: "close enough to touch" },
+  ],
+  // The rulebook's own words (Core Rulebook, CLAUDE.md §3) and the common RPG words that are not
+  // this game's: a screen saying the second for the first teaches the wrong game.
+  terms: [
+    { use: "Health", not: ["HP", "hit points"] },
+    { use: "Resolve", not: ["sanity", "willpower", "stress points"] },
+    { use: "Promotion Points", not: ["XP", "experience points"] },
+    { use: "Chinyen", not: ["credits", "gold"] },
+    { use: "Base Dice", not: ["dice pool"] },
+    { use: "Replicant", not: ["android", "robot", "synth"] },
+    { use: "specialty", not: ["talent", "feat", "perk"] },
+    { use: "critical injury", not: ["critical wound"] },
   ],
   explained: ".term, .how, .hint, .glossary, [data-gloss]",
   result: ".roll-outcome, .play-card, .result-slot, .toast",

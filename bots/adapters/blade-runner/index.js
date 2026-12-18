@@ -178,6 +178,12 @@ module.exports = {
     return out;
   },
 
+  // The rules table (what the rulebook defines, and which of it the referee checks) and the
+  // rulebook checks (npx play-bots rules): dice, worked examples, random detectives, planted numbers.
+  rules: require("./rules-table"),
+  rulebook: require("./rulebook"),
+  // The UI checks (npx play-bots ui): every main screen, opened through the screen.
+  ui: require("./ui-screens"),
   // The UX bots (npx play-bots ux): newcomer tasks by visible label, jargon, screen selectors.
   ux: require("./ux"),
   // The AI player's driver (npx play-bots drive …).

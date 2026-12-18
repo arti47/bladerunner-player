@@ -1,6 +1,6 @@
 // ui.js — themed modal/toast/confirm/prompt primitives. No native alert/confirm.
 // Accessible: focus trap, Escape, aria-modal, focus restore.
-import { el, $, $$, clear, appendToNotes, icon } from "./core.js";
+import { el, $, $$, clear, appendToNotes, icon, successesFor, isBane } from "./core.js";
 import { Settings } from "./settings.js";
 import { emptyScene } from "./art.js";
 import { GLOSSARY } from "../data.js";
@@ -380,7 +380,7 @@ export function rollLogCard({ entries = [], onPin, onDelete, onClear, open = tru
         el("span", { class: "rolllog__label" }, e.label),
         el("span", { class: "rolllog__text" }, e.text, Array.isArray(e.dice) && e.dice.length
           ? el("span", { class: "minidice", "aria-hidden": "true" }, ...e.dice.map(([size, face]) =>
-              el("span", { class: "minidie" + (face === 1 ? " minidie--bane" : face >= 10 ? " minidie--crit" : face >= 6 ? " minidie--succ" : ""), title: `d${size}` }, String(face))))
+              el("span", { class: "minidie" + (isBane(face) ? " minidie--bane" : successesFor(face) === 2 ? " minidie--crit" : successesFor(face) ? " minidie--succ" : ""), title: `d${size}` }, String(face))))
           : null),
         el("span", { class: "rolllog__row-actions" }, menu)));
     }

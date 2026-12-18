@@ -963,3 +963,19 @@ test("meaning tables: 6 × 2 × D100, unique, labelled a house aid", async () =>
   for (const f of ["../data.js", "../data-solo.js", "../data-gm.js", "../data-house.js"])
     assert.ok(!/MEANINGS|colA/.test(fs.readFileSync(new URL(f, import.meta.url), "utf8")), `${f} holds no meaning table`);
 });
+
+// UI/rules bots, 2026-12-18: the dice engine read 6 / 10 / 1 from core.js, so a change to data.js
+// did nothing. core.js now takes the thresholds from data.js at boot (main.js → setDiceRules).
+test("dice thresholds come from data.js: successesFor / isBane follow setDiceRules, and main.js feeds them from data.js", async () => {
+  const fs = await import("node:fs");
+  core.setDiceRules({ success: 7, double: 11, bane: 3 });
+  try {
+    assert.equal(core.successesFor(6), 0); assert.equal(core.successesFor(7), 1); assert.equal(core.successesFor(10), 1); assert.equal(core.successesFor(11), 2);
+    assert.ok(core.isBane(3) && !core.isBane(1));
+  } finally { core.setDiceRules({ success: D.SUCCESS_THRESHOLD, double: D.DOUBLE_THRESHOLD, bane: D.PUSH_BANE_FACE }); }
+  assert.equal(core.successesFor(6), 1); assert.equal(core.successesFor(10), 2); assert.ok(core.isBane(D.PUSH_BANE_FACE));
+  const main = fs.readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
+  assert.match(main, /setDiceRules\(\{\s*success: SUCCESS_THRESHOLD, double: DOUBLE_THRESHOLD, bane: PUSH_BANE_FACE\s*\}\)/, "main.js hands data.js's thresholds to core");
+  const roller = fs.readFileSync(new URL("../src/roller.js", import.meta.url), "utf8");
+  assert.ok(!/bane: face === 1/.test(roller), "the roller no longer hardcodes the bane face");
+});

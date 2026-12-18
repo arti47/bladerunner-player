@@ -224,7 +224,7 @@ async function theSheet(ctx, bot) {
     await step(ctx, { title: "Taking aim", story: `${v.name} marks Aiming, then shoots at a paper target: the options dialog already counts the advantage — a third die of the lower type. Dice ${fmt(r1.ds)}, ${r1.succ} success${r1.succ === 1 ? "" : "es"}.`, rule: "Aiming gives advantage to the next single shot, then it is spent (§3.6). Advantage adds a die of the lower Base Die's type; disadvantage removes the lower die; they cancel and the net is capped at one (§3.1).", ids: ["aiming", "sheet-roll"], dice: fmt(r1.ds) });
     await press(ctx, "Done");
     const after = await sheet(ctx);
-    if (/aiming/.test(after.conditions || "")) await ctx.find("rules", "Aiming was not spent by the shot", "", bot);
+    await ctx.verify(bot, "condition.aiming", (/aiming/.test(after.conditions || "")) ? [{ message: "Aiming was not spent by the shot" }] : []);
   }
   // Prone → disadvantage to your own close combat.
   await press(ctx, "Prone");
@@ -283,7 +283,7 @@ async function theSheet(ctx, bot) {
   cover(ctx, "adjust");
   if (await press(ctx, /^Signature item/, { optional: true })) {
     const v3 = await sheet(ctx);
-    if (v3.resolve !== Math.min(v3.rmax, v2.resolve + 1)) await ctx.find("rules", `The signature item heals 1 stress (Resolve ${v2.resolve} → ${v2.resolve + 1}), the sheet shows ${v3.resolve}`, "", bot);
+    await ctx.verify(bot, "gear.signature", (v3.resolve !== Math.min(v3.rmax, v2.resolve + 1)) ? [{ message: `The signature item heals 1 stress (Resolve ${v2.resolve} → ${v2.resolve + 1}), the sheet shows ${v3.resolve}` }] : []);
     await step(ctx, { title: "The signature item", story: `A bad night: Resolve dialled down by hand to ${v2.resolve}. ${v.name} turns the signature item over in their fingers — Resolve back to ${v3.resolve}. Once per Shift.`, rule: "Interacting with your signature item heals 1 stress once per session (Ch02); the sheet refuses it at full Resolve.", ids: ["signature", "adjust"] });
   }
   await T.adjust(ctx, false);
@@ -327,7 +327,7 @@ async function gear(ctx, bot) {
     if (b && !b.disabled) { await ctx.screen.tap("gear-buy"); await wait(ctx, 300); }
     const a = await sheet(ctx);
     if (b) {
-      if (a.chinyen !== v.chinyen - n(b.pay)) await ctx.find("rules", `Bought ${g1.key} for ${b.pay} Chinyen: ${v.chinyen} → ${v.chinyen - n(b.pay)}, the sheet shows ${a.chinyen}`, "", bot);
+      await ctx.verify(bot, "gear.buy", (a.chinyen !== v.chinyen - n(b.pay)) ? [{ message: `Bought ${g1.key} for ${b.pay} Chinyen: ${v.chinyen} → ${v.chinyen - n(b.pay)}, the sheet shows ${a.chinyen}` }] : []);
       await step(ctx, { title: `Bought: ${g1.key.replace(/_/g, " ")}`, story: `${g1.avail} goods need no Connections roll — ${b.pay} Chinyen changes hands and it goes in the pockets. Chinyen ${v.chinyen} → ${a.chinyen}.`, ids: ["acquire-std"] });
     }
     v = a;
@@ -356,9 +356,9 @@ async function gear(ctx, bot) {
         const a = await sheet(ctx);
         const cur = b.currency === "promotionPoints" ? "pp" : "chinyen";
         const want = ok ? v[cur] - n(b.pay) : v[cur];
-        if (a[cur] !== want) await ctx.find("rules", `${g2.key}: a ${ok ? "successful" : "failed"} Connections roll should leave ${cur} at ${want}, the sheet shows ${a[cur]}`, "", bot);
-        if (a.shifts !== v.shifts + 1) await ctx.find("rules", `${g2.key}: a Premium purchase takes a Shift (cadence ${v.shifts} → ${v.shifts + 1}), the sheet shows ${a.shifts}`, "", bot);
-        if (ok && a.items !== v.items + 1) await ctx.find("rules", `${g2.key}: bought, but the inventory went ${v.items} → ${a.items}`, "", bot);
+        await ctx.verify(bot, "gear.purchase", (a[cur] !== want) ? [{ message: `${g2.key}: a ${ok ? "successful" : "failed"} Connections roll should leave ${cur} at ${want}, the sheet shows ${a[cur]}` }] : []);
+        await ctx.verify(bot, "gear.purchase", (a.shifts !== v.shifts + 1) ? [{ message: `${g2.key}: a Premium purchase takes a Shift (cadence ${v.shifts} → ${v.shifts + 1}), the sheet shows ${a.shifts}` }] : []);
+        await ctx.verify(bot, "gear.purchase", (ok && a.items !== v.items + 1) ? [{ message: `${g2.key}: bought, but the inventory went ${v.items} → ${a.items}` }] : []);
         S(ctx).bought = ok ? g2.key : null;
         v = a;
       }
@@ -377,7 +377,7 @@ async function gear(ctx, bot) {
       await closeAll(ctx);
       const a = await sheet(ctx);
       if (ok) await rep(ctx, bot, ref.sell({ cost: n(pick.cost), got: a.chinyen - before.chinyen, label: `Selling ${pick.name}` }));
-      else if (a.chinyen !== before.chinyen) await ctx.find("rules", `No buyer for ${pick.name}, yet Chinyen moved ${before.chinyen} → ${a.chinyen}`, "", bot);
+      else await ctx.verify(bot, "gear.sell", (a.chinyen !== before.chinyen) ? [{ message: `No buyer for ${pick.name}, yet Chinyen moved ${before.chinyen} → ${a.chinyen}` }] : []);
       await step(ctx, { title: "Selling on the black market", story: `${v.name} sells the ${pick.name} (${pick.avail}, cost ${pick.cost}).${pick.roll === "1" ? ` ${pick.avail} goods need a buyer: Connections ${fmt(ds)} — ${ok ? "found one" : "no takers, it stays in the pocket"}.` : ""} Chinyen ${before.chinyen} → ${a.chinyen}.`, rule: "Selling pays half the Cost, rounded up; Premium and rarer goods need a buyer — a Connections roll (§3.11).", ids: ["sell"], dice: ds.length ? fmt(ds) : null });
     } else await closeAll(ctx);
   }
@@ -385,7 +385,7 @@ async function gear(ctx, bot) {
   await press(ctx, "Record"); await wait(ctx, 200);
   v = await sheet(ctx);
   if (v.pp > 0 && (await press(ctx, "− Lose Promotion Points", { optional: true }))) {
-    if (await press(ctx, /^Lose 1$/, { optional: true })) { const a = await sheet(ctx); if (a.pp !== v.pp - 1) await ctx.find("rules", `Losing 1 Promotion Point: ${v.pp} → ${v.pp - 1}, the sheet shows ${a.pp}`, "", bot); cover(ctx, "lose-pp"); }
+    if (await press(ctx, /^Lose 1$/, { optional: true })) { const a = await sheet(ctx); await ctx.verify(bot, "advance.pp-loss", (a.pp !== v.pp - 1) ? [{ message: `Losing 1 Promotion Point: ${v.pp} → ${v.pp - 1}, the sheet shows ${a.pp}` }] : []); cover(ctx, "lose-pp"); }
     else { await press(ctx, "Roll Connections", { optional: true }); await press(ctx, "Roll", { optional: true }); await press(ctx, "Apply result", { optional: true }); cover(ctx, "lose-pp"); }
     await closeAll(ctx);
   }
@@ -618,14 +618,14 @@ async function chase(ctx, bot) {
     const npc = (await ctx.screen.all("result")).find((r) => /Driving/.test(r.title));
     const nf = (npc && npc.text.match(/(\d+) \/ (\d+)/)) || null;
     const theirs = nf ? [+nf[1], +nf[2]] : [];
-    if (nf && (theirs[0] > 12 || theirs[1] > 8)) await ctx.find("rules", `The NPC's Driving should be d12 (Maneuverability A) + d8 (Competent); it rolled ${theirs.join(" / ")}`, "", bot);
+    await ctx.verify(bot, "chase.vehicle", (nf && (theirs[0] > 12 || theirs[1] > 8)) ? [{ message: `The NPC's Driving should be d12 (Maneuverability A) + d8 (Competent); it rolled ${theirs.join(" / ")}` }] : []);
     const ms = succ(mine), ts = theirs.reduce((s, f) => s + ref.succOf(f), 0);
     const closer = ms > ts;
     const d0 = n(ob.dist);
     await ctx.screen.tap(closer ? "chase-closer" : "chase-farther"); await wait(ctx, 200);
     const s2 = await ctx.screen.read("chase-status");
     const want = closer ? Math.max(-1, d0 - 1) : Math.min(n(ob.ranges), d0 + 1);
-    if (n(s2.dist) !== want) await ctx.find("rules", `Distance ${d0} moved ${closer ? "closer" : "farther"} should be ${want}, the chase shows ${s2.dist}`, "", bot);
+    await ctx.verify(bot, "chase.distance", (n(s2.dist) !== want) ? [{ message: `Distance ${d0} moved ${closer ? "closer" : "farther"} should be ${want}, the chase shows ${s2.dist}` }] : []);
     const ids = ["chase-obstacle", "chase-driving", "chase-npc"];
     let shot = "";
     // From round two, open fire with the Spinner's autocannon.
@@ -638,7 +638,7 @@ async function chase(ctx, bot) {
       await press(ctx, "Apply result"); await wait(ctx, 250);
       const ha = n((await veh("prey")).hull);
       const wantHull = gs >= 1 ? Math.max(0, hb - (3 + gs - 1)) : hb;
-      if (ha !== wantHull) await ctx.find("rules", `Autocannon (Damage 3) with ${gs} success${gs === 1 ? "" : "es"} on Hull ${hb} should leave ${wantHull}, the chase shows ${ha}`, "", bot);
+      await ctx.verify(bot, "chase.vehicle", (ha !== wantHull) ? [{ message: `Autocannon (Damage 3) with ${gs} success${gs === 1 ? "" : "es"} on Hull ${hb} should leave ${wantHull}, the chase shows ${ha}` }] : []);
       shot = ` ${me} opens up with the autocannon: Firearms ${fmt(gd)} — ${gs >= 1 ? `a hit for ${3 + gs - 1}, Hull ${hb} → ${ha}${ha === 0 ? ": the cycle is wrecked" : ""}` : "wide"}.`;
       ids.push("chase-weapon");
     }
@@ -746,8 +746,8 @@ async function kit(ctx, bot) {
   await press(ctx, /^Apply to /, { optional: true }); await wait(ctx, 250);
   if (await ctx.screen.has("dialog-ok")) { await ctx.screen.tap("dialog-ok"); await wait(ctx, 300); }
   const after = await toSheet(ctx, bot);
-  if (after.humanity !== before.humanity + 2) await ctx.find("rules", `Two Humanity ticks: ${before.humanity} → ${before.humanity + 2}, the sheet shows ${after.humanity}`, "", bot);
-  if (after.pp !== before.pp + 1) await ctx.find("rules", `One Promotion tick: ${before.pp} → ${before.pp + 1}, the sheet shows ${after.pp}`, "", bot);
+  await ctx.verify(bot, "advance.awards", (after.humanity !== before.humanity + 2) ? [{ message: `Two Humanity ticks: ${before.humanity} → ${before.humanity + 2}, the sheet shows ${after.humanity}` }] : []);
+  await ctx.verify(bot, "advance.awards", (after.pp !== before.pp + 1) ? [{ message: `One Promotion tick: ${before.pp} → ${before.pp + 1}, the sheet shows ${after.pp}` }] : []);
   await kitTab(ctx, bot, "wrap");
   await pressAll(ctx, bot, ["Downtime Event (D12)"], "Wrap");
   await step(ctx, { title: "Wrap", story: `The award checklists: ${me} learned something significant about someone's life and something that changed how they see the world (+1 Humanity each), and found a clue that led to real progress (+1 Promotion). Applied straight to the sheet: Humanity ${before.humanity} → ${after.humanity}, Promotion ${before.pp} → ${after.pp}.`, rule: "Session awards (Core Ch09 / Solo Mode): +1 Promotion per gain, −1 per loss; +1 Humanity per item. Five or more Promotion in one session is a distinction.", ids: ["kit-wrap"] });
@@ -805,11 +805,11 @@ async function board(ctx, bot) {
       const m = r && r.title.match(/(\d+) \+ boxes = (\d+)/);
       if (m) {
         const face = +m[1], total = +m[2];
-        if (!(face >= 1 && face <= 100)) await ctx.find("rules", `Discovery Check: a D100 showed ${face}`, "", bot);
-        if (total !== face + nb) await ctx.find("rules", `Discovery Check: D100 ${face} + ${nb} boxes = ${face + nb}, the app says ${total}`, "", bot);
+        await ctx.verify(bot, "house.discovery", (!(face >= 1 && face <= 100)) ? [{ message: `Discovery Check: a D100 showed ${face}` }] : []);
+        await ctx.verify(bot, "house.discovery", (total !== face + nb) ? [{ message: `Discovery Check: D100 ${face} + ${nb} boxes = ${face + nb}, the app says ${total}` }] : []);
         clinched = /clincher/i.test(r.body);
         const hasSuspect = (await ctx.screen.all("board-box")).some((b) => b.kind === "suspect");
-        if (total >= 101 && hasSuspect && !clinched) await ctx.find("rules", `Discovery Check total ${total} (101+) is the clincher, the board says: ${r.body.slice(0, 80)}`, "", bot);
+        await ctx.verify(bot, "house.discovery", (total >= 101 && hasSuspect && !clinched) ? [{ message: `Discovery Check total ${total} (101+) is the clincher, the board says: ${r.body.slice(0, 80)}` }] : []);
         if (spent === 1 || clinched) await step(ctx, { title: clinched ? "The clincher" : "A Discovery Check", story: `D100 ${face} + ${nb} boxes = ${total}: ${r.body.slice(0, 220)}`, rule: "Discovery Check: D100 + the boxes on the board; 101+ is the clincher, and an outcome the board cannot honour becomes nothing (§3.17).", ids: clinched ? ["board-discovery", "board-clincher"] : ["board-discovery"] });
       }
     }
@@ -890,7 +890,7 @@ async function gmScreen(ctx, bot) {
   const before = (await ctx.screen.all("gm-party")).find((r) => r.name === me);
   await ctx.screen.tap("gm-adjust", { where: { name: me, act: "res-down" } }); await wait(ctx, 200);
   const after = (await ctx.screen.all("gm-party")).find((r) => r.name === me);
-  if (before && after && n(after.resolve) !== Math.max(0, n(before.resolve) - 1)) await ctx.find("rules", `GM −1 Resolve on ${me}: ${before.resolve} → ${Math.max(0, n(before.resolve) - 1)}, the panel shows ${after.resolve}`, "", bot);
+  await ctx.verify(bot, "vitals.floor", (before && after && n(after.resolve) !== Math.max(0, n(before.resolve) - 1)) ? [{ message: `GM −1 Resolve on ${me}: ${before.resolve} → ${Math.max(0, n(before.resolve) - 1)}, the panel shows ${after.resolve}` }] : []);
   await press(ctx, /^Conditions/, { optional: true }); await wait(ctx, 200);
   if (await ctx.page.locator('[data-bot="dialog"] input[type="checkbox"]').first().check().then(() => true).catch(() => false)) cover(ctx, "gm-conditions");
   await closeAll(ctx);

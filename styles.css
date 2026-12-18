@@ -1670,7 +1670,8 @@ body:has(.next-bar) .screen-host { padding-bottom: 0; }
 .notes-quick { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
 .notes-quick .input { flex: 1 1 auto; min-width: 0; }
 
-/* Sheet: sticky mini-vitals once the Vitals card is off screen */
+/* Sheet: sticky mini-vitals once the Vitals card is off screen (its height, set by sheet.js while shown) */
+:root { --mini-h: 0px; }
 .sheet-mini { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
   margin: 0 calc(-1 * var(--sp-4)) var(--sp-2); padding: var(--sp-1) var(--sp-4);
   background: color-mix(in srgb, var(--bg) 92%, transparent); border-bottom: 1px solid var(--line-strong);
@@ -2162,12 +2163,12 @@ body:has(.panel--play) .fab { display: none; }
 
 /* ---- Rules: search first ---------------------------------------------------- */
 .rules__topics { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-2); }
-.rules__topic { display: grid; grid-template-columns: 36px 1fr; grid-template-rows: auto auto; column-gap: var(--sp-2); align-items: center; text-align: left;
+.rules__topic { display: grid; grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: var(--sp-2); align-items: center; text-align: left;
   font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--r-md); padding: var(--sp-3); cursor: pointer; min-height: 64px; }
 .rules__topic:hover { border-color: var(--cyan); }
 .rules__topic-icon { grid-row: 1 / 3; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); color: var(--cyan); background: color-mix(in srgb, var(--cyan) 10%, transparent); }
 .rules__topic-icon .i { width: 20px; height: 20px; }
-.rules__topic strong { font-family: var(--font-display); font-size: var(--fs-sm); }
+.rules__topic strong { font-family: var(--font-display); font-size: var(--fs-sm); overflow-wrap: anywhere; min-width: 0; }
 
 /* ---- Wizard: the deal and the hand ---------------------------------------- */
 .deal { display: grid; justify-items: center; gap: var(--sp-3); text-align: center; padding: var(--sp-5) var(--sp-4); margin-bottom: var(--sp-3);
@@ -2200,7 +2201,7 @@ body:has(.panel--play) .fab { display: none; }
 @media (prefers-reduced-motion: reduce) { .deal__art g, .hand__card { animation: none; } }
 
 /* ---- Sheet: four pages you swipe between ------------------------------------ */
-.sheet-tabs { position: sticky; top: 0; z-index: 6; display: grid; grid-template-columns: repeat(4, 1fr); margin: var(--sp-3) 0;
+.sheet-tabs { position: sticky; top: var(--mini-h); z-index: 6; display: grid; grid-template-columns: repeat(4, 1fr); margin: var(--sp-3) 0;
   background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(8px); }
 .sheet-pages { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
   align-items: flex-start; transition: height var(--dur) var(--ease); margin: 0 calc(-1 * var(--sp-1)); }

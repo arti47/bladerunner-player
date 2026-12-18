@@ -23,7 +23,7 @@ const LADDER = ["D6", "D8", "D10", "D12", "D12/D6", "D12/D8", "D12/D10", "D12/D1
 const succOf = (face) => (face >= 10 ? 2 : face >= 6 ? 1 : 0);
 const sum = (faces) => faces.reduce((n, f) => n + succOf(f), 0);
 const ceil4 = (a, b) => Math.ceil((a + b) / 4);
-const R = (message, detail) => ({ type: "rules", message, detail: detail || "" });
+const R = (message, detail, rule) => ({ type: "rules", message, detail: detail || "", ...(rule ? { rule } : {}) });
 const sorted = (a) => [...a].sort((x, y) => x - y).join(",");
 
 // The dice a roll should use, from the attribute and skill levels and the net modifier.
@@ -39,12 +39,12 @@ function pool(attrLv, skillLv, net = 0) {
 // and (if we know the levels and nothing modified it) the pool is attribute die + skill die.
 function roll({ dice, succ, ok, expectSizes, label }) {
   const out = [];
-  for (const d of dice) if (!(d.face >= 1 && d.face <= d.size)) out.push(R(`${label}: a d${d.size} showed ${d.face}`));
+  for (const d of dice) if (!(d.face >= 1 && d.face <= d.size)) out.push(R(`${label}: a d${d.size} showed ${d.face}`, "", "dice.faces"));
   const want = sum(dice.map((d) => d.face));
   if (succ !== null && succ !== want) out.push(R(`${label}: the dice ${dice.map((d) => `d${d.size}:${d.face}`).join(" ")} make ${want} success${want === 1 ? "" : "es"}, the app says ${succ}`));
   if (ok !== null && ok !== (want >= 1)) out.push(R(`${label}: ${want} success${want === 1 ? "" : "es"} is a ${want >= 1 ? "success" : "failure"}, the app shows a ${ok ? "success" : "failure"}`));
   if (expectSizes && sorted(dice.map((d) => d.size)) !== sorted(expectSizes))
-    out.push(R(`${label}: Base Dice should be ${expectSizes.map((s) => "d" + s).join(" + ")}, the app rolled ${dice.map((d) => "d" + d.size).join(" + ")}`));
+    out.push(R(`${label}: Base Dice should be ${expectSizes.map((s) => "d" + s).join(" + ")}, the app rolled ${dice.map((d) => "d" + d.size).join(" + ")}`, "", expectSizes.length === 2 ? "dice.base" : "dice.advantage"));
   return out;
 }
 
@@ -53,9 +53,9 @@ function push({ before, after, beforeFaces, afterFaces, attr, nature, label }) {
   const out = [];
   if (beforeFaces && afterFaces && beforeFaces.length === afterFaces.length)
     beforeFaces.forEach((f, i) => {
-      if ((f === 1 || succOf(f) > 0) && afterFaces[i] !== f) out.push(R(`${label}: a push must keep a die showing ${f}, but it became ${afterFaces[i]}`));
+      if ((f === 1 || succOf(f) > 0) && afterFaces[i] !== f) out.push(R(`${label}: a push must keep a die showing ${f}, but it became ${afterFaces[i]}`, "", "push.keep"));
     });
-  if (beforeFaces && sum(beforeFaces) > 0) out.push(R(`${label}: a push was offered on a roll that had already succeeded`));
+  if (beforeFaces && sum(beforeFaces) > 0) out.push(R(`${label}: a push was offered on a roll that had already succeeded`, "", "push.failed-only"));
   const banes = (afterFaces || []).filter((f) => f === 1).length;
   const resolveTrack = nature === "replicant" || !["STR", "AGI"].includes(attr);
   const wantH = resolveTrack ? before.health : Math.max(0, before.health - banes);
@@ -134,15 +134,15 @@ function hit({ kind, margin, attFaces, defFaces = [], wdamage, critDie, type, ar
   let want = raw, stopped = 0;
   if (armor) {
     if (armor.faces.length !== ARMOR_DICE || armor.sizes.some((z) => z !== DIE[armor.rating]))
-      out.push(R(`${label}: armor ${armor.rating} should roll ${ARMOR_DICE}× d${DIE[armor.rating]}, the app rolled ${armor.sizes.map((z) => "d" + z).join(" + ")}`));
+      out.push(R(`${label}: armor ${armor.rating} should roll ${ARMOR_DICE}× d${DIE[armor.rating]}, the app rolled ${armor.sizes.map((z) => "d" + z).join(" + ")}`, "", "combat.armor"));
     stopped = sum(armor.faces);
     want = Math.max(0, raw - stopped);
   }
   if (final !== null && final !== want) out.push(R(`${label}: Damage ${wdamage} + ${m - 1} = ${raw}${armor ? `, armor stops ${stopped}` : ""} → ${want}; the app deals ${final}`));
   const canCrit = !!(m >= 2 && critDie && (type === "piercing" || type === "crushing") && !(armor && want === 0));
-  if (critOffered !== canCrit) out.push(R(`${label}: margin ${m}${armor && want === 0 ? " fully absorbed" : ""} — a critical injury ${canCrit ? "is due" : "is not due"}, the app ${critOffered ? "offers one" : "offers none"}`));
+  if (critOffered !== canCrit) out.push(R(`${label}: margin ${m}${armor && want === 0 ? " fully absorbed" : ""} — a critical injury ${canCrit ? "is due" : "is not due"}, the app ${critOffered ? "offers one" : "offers none"}`, "", "combat.crit"));
   if (canCrit && critOffered && critDice !== null && critDice !== 1 + (m - 2) + (killer ? 1 : 0))
-    out.push(R(`${label}: ${1 + (m - 2) + (killer ? 1 : 0)} Crit Dice are due, the app offers ${critDice}`));
+    out.push(R(`${label}: ${1 + (m - 2) + (killer ? 1 : 0)} Crit Dice are due, the app offers ${critDice}`, "", "combat.crit"));
   return out;
 }
 function damageApplied({ before, dmg, after, label }) {
@@ -166,7 +166,7 @@ function investigation({ before, after, married, label }) {
   const wantR = shifts > limit ? Math.max(0, before.resolve - 1) : before.resolve;
   const wantH = before.health === 0 ? Math.min(after.hmax, 1) : before.health;   // Broken and alone: +1 after a Shift
   if (after.resolve !== wantR) out.push(R(`${label}: ${shifts}/${limit} Shifts should leave Resolve ${wantR}, the sheet shows ${after.resolve}`));
-  if (after.health !== wantH) out.push(R(`${label}: an Investigation Shift should leave Health ${wantH}, the sheet shows ${after.health}`));
+  if (after.health !== wantH) out.push(R(`${label}: an Investigation Shift should leave Health ${wantH}, the sheet shows ${after.health}`, "", "recovery.broken-alone"));
   return out;
 }
 const STEP_COST = { D: 5, C: 10, B: 15 };
@@ -289,3 +289,29 @@ function firstAid({ succ, before, after, hmax, label }) {
   return after === want ? [] : [R(`${label}: First Aid heals 1 per success (${before} + ${succ} → ${want}), the sheet shows ${after}`)];
 }
 Object.assign(module.exports, { creation, critEntry, deathSave, opposed, sell, reveal, baseline, critStress, firstAid, YEARS });
+
+// ---- Rules coverage: which rule-table id (rules-table.js) each check reports under. A finding may
+// name its own rule (R(…, rule)); the rest go to the first id. Every listed id is counted as run.
+const RULES = {
+  roll: ["dice.success", "dice.faces", "dice.base", "dice.steps", "dice.advantage"], push: ["push.cost", "push.keep", "push.failed-only", "push.replicant"],
+  derived: ["derived.health-resolve"], countdown: ["solo.countdown"], hypothesis: ["solo.hypothesis"], initiative: ["combat.initiative"],
+  hit: ["combat.damage", "combat.armor", "combat.crit"], damageApplied: ["vitals.floor"], downtime: ["recovery.downtime"],
+  investigation: ["recovery.cadence", "recovery.broken-alone"], skillStep: ["advance.skill-step"], specialty: ["advance.specialty"],
+  purchaseTier: ["gear.purchase"], obstacle: ["chase.obstacle"], creation: ["creation.years", "creation.replicant"], critEntry: ["crit.instant"],
+  deathSave: ["death.save"], opposed: ["dice.opposed"], sell: ["gear.sell"], reveal: ["replicant.reveal"], baseline: ["advance.baseline"],
+  critStress: ["stress.critical"], firstAid: ["recovery.first-aid"],
+};
+for (const [fn, ids] of Object.entries(RULES)) {
+  const f = module.exports[fn];
+  module.exports[fn] = (a, ...rest) => {
+    const list = f(a, ...rest);
+    let use = ids;
+    // Only count what this call could judge: no expected sizes → no Base Dice check; a human's push → not the Replicant rule.
+    if (fn === "roll") use = ["dice.success", "dice.faces", ...(a && a.expectSizes ? (a.expectSizes.length === 2 ? ["dice.base", "dice.steps"] : ["dice.advantage"]) : [])];
+    if (fn === "push") use = ids.filter((id) => id !== "push.replicant" || (a && a.nature === "replicant"));
+    if (fn === "creation") use = ids.filter((id) => id !== "creation.replicant" || (a && a.nature === "replicant"));
+    if (fn === "investigation") use = ids.filter((id) => id !== "recovery.broken-alone" || (a && a.before && a.before.health === 0));
+    list.rules = use.length ? use : ids.slice(0, 1);
+    return list;
+  };
+}

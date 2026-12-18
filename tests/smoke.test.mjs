@@ -5202,3 +5202,33 @@ test("UX follow-ups: play-bar pills explain themselves and everything fits at 36
   assert.deepEqual(errs, []);
   await ctx.close();
 });
+
+// UI bots, 2026-12-18: the sheet's mini-vitals bar sat over the app title on the Skills/Gear/Record
+// pages, and the Rules Library tiles let a long word spill out.
+test("UI bots fixes: the mini-vitals bar waits for the app bar to scroll away and the page tabs stick below it; Rules tiles wrap a long word", async (t) => {
+  if (unavailable) return t.skip(unavailable);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 700 } });
+  const p = await ctx.newPage();
+  await p.route("**", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+  const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(`${base}/index.html#home`, { waitUntil: "load" });
+  await p.evaluate(async () => {
+    localStorage.clear(); localStorage.setItem("brp:settings", JSON.stringify({ theme: "dark" }));
+    const { Store } = await import("/src/store.js"); const { normalizeCharacter } = await import("/src/derived.js");
+    Store.setActiveId(Store.save(normalizeCharacter({ name: "Kaz", nature: "human", archetype: "enforcer", years: "rookie" })).id);
+    localStorage.setItem("brp:sheet", JSON.stringify({ page: "gear", moreOpen: true }));
+  });
+  await p.goto(`${base}/index.html?m1#sheet`, { waitUntil: "load" }); await p.waitForTimeout(500);
+  assert.equal(await p.locator(".sheet-mini--on").count(), 0, "at the top of the Gear page the bar stays hidden (the app title is showing)");
+  await p.evaluate(() => scrollTo(0, 400)); await p.waitForTimeout(300);
+  assert.equal(await p.locator(".sheet-mini--on").count(), 1, "once the app bar has scrolled away the bar shows");
+  const g = await p.evaluate(() => ({ mini: document.querySelector(".sheet-mini").getBoundingClientRect().bottom, tabs: document.querySelector(".sheet-tabs").getBoundingClientRect().top }));
+  assert.ok(g.tabs >= g.mini - 1, `the page tabs stick below the bar (bar ends ${g.mini}, tabs start ${g.tabs})`);
+  await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(300);
+  assert.equal(await p.locator(".sheet-mini--on").count(), 0, "back at the top it hides again");
+  await p.goto(`${base}/index.html?m2#rules`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  const spill = await p.evaluate(() => { const s = document.querySelector(".rules__topic strong"); s.textContent = "Augmentationsaugmentations"; const t = s.closest(".rules__topic").getBoundingClientRect(), r = s.getBoundingClientRect(); return r.right - t.right; });
+  assert.ok(spill <= 1, `a long topic word wraps inside its tile (sticks out ${spill}px)`);
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});

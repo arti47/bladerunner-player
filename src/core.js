@@ -109,10 +109,16 @@ export const uid = () => (crypto?.randomUUID ? crypto.randomUUID() : "id-" + Mat
 export const titleCase = (s) => String(s).replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
 // ---- RAW DICE  [Ch01/03] --------------------------------------------------
-// Blade Runner uses step dice D6..D12. 6+ = one success, 10+ = two successes.
+// Blade Runner uses step dice D6..D12. The thresholds (one success, two
+// successes, the face that costs on a push) live in data.js — the single
+// source of truth (§10.2). core.js imports nothing, so main.js hands them in at
+// boot with setDiceRules(); the values here are only the start-up placeholder.
 export const DIE_SIZES = [6, 8, 10, 12];
+const DICE_RULES = { success: 6, double: 10, bane: 1 };
+export function setDiceRules({ success, double, bane }) { Object.assign(DICE_RULES, { success, double, bane }); }
 export function rollDie(size) { return 1 + Math.floor(Math.random() * size); }
-export function successesFor(face) { return face >= 10 ? 2 : face >= 6 ? 1 : 0; }
+export function successesFor(face) { return face >= DICE_RULES.double ? 2 : face >= DICE_RULES.success ? 1 : 0; }
+export const isBane = (face) => face === DICE_RULES.bane;
 
 // Roll an array of die sizes; return per-die results with success counts.
 

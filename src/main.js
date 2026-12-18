@@ -7,6 +7,11 @@ import { mountSprite } from "./icons.js";
 import { startRouter } from "./router.js";
 import { initSync } from "./sync.js";
 import { registerServiceWorker } from "./update.js";
+import { setDiceRules } from "./core.js";
+import { SUCCESS_THRESHOLD, DOUBLE_THRESHOLD, PUSH_BANE_FACE } from "../data.js";
+
+// The dice thresholds come from data.js before anything rolls (§10.2).
+setDiceRules({ success: SUCCESS_THRESHOLD, double: DOUBLE_THRESHOLD, bane: PUSH_BANE_FACE });
 
 // iOS Safari ignores user-scalable=no, so its pinch gesture is cancelled here.
 function lockZoom() {

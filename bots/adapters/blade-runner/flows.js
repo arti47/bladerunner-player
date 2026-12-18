@@ -5,7 +5,12 @@ const wait = (ctx, ms = 120) => ctx.page.waitForTimeout(ms);
 const n = ref.num;
 
 // Report every finding a referee check returned.
-async function report(ctx, bot, list) { for (const f of list) await ctx.find(f.type, f.message, f.detail, bot); }
+async function report(ctx, bot, list) {
+  if (!list.rules) { for (const f of list) await ctx.find(f.type, f.message, f.detail, bot); return; }
+  // Each rule this check covers counts as run (ctx.verify); each finding goes to its own rule.
+  for (const id of list.rules) await ctx.verify(bot, id, list.filter((f) => (f.rule || list.rules[0]) === id));
+  for (const f of list.filter((f) => f.rule && !list.rules.includes(f.rule))) await ctx.verify(bot, f.rule, [f]);
+}
 
 async function nav(ctx, bot, to) {
   await ctx.screen.closeDialogs(3);
@@ -91,7 +96,7 @@ async function sheetRoll(ctx, bot, key) {
     await report(ctx, bot, ref.roll({ dice: afterFaces.map((f, i) => ({ size: dice[i].size, face: f })), succ: n(p.succ), ok: n(p.succ) >= 1, label: `${before.name} pushes ${key}` }));
     ctx.log(bot, `pushed: ${afterFaces.join("/")}`);
   } else if (n(o.succ) >= 1 && (await ctx.screen.has("roll-push"))) {
-    await ctx.find("rules", `${key}: a push was offered on a roll that succeeded`, "", bot);
+    await ctx.verify(bot, "push.failed-only", [{ message: `${key}: a push was offered on a roll that succeeded` }]);
     await ctx.need(bot, "roll-done", null, "Roll:");
   } else await ctx.need(bot, "roll-done", null, "Roll:");
   await wait(ctx, 150);
@@ -228,10 +233,10 @@ async function refereePlayRoll(ctx, bot, r, before) {
   const expect = lv && mem.attrs[lv.attr] && n(r.mods) === 0 ? ref.pool(mem.attrs[lv.attr], lv.level, 0) : null;
   await report(ctx, bot, ref.roll({ dice, succ: null, ok: r.ok === "1", expectSizes: expect, label: `Guided ${r.skill}` }));
   if (r.ok !== "1" && r.canpush !== "1" && dice.some((d) => d.face !== 1 && ref.succOf(d.face) === 0))
-    await ctx.find("rules", `Guided ${r.skill} failed with a die that could re-roll, but no push was offered`, "", bot);
+    await ctx.verify(bot, "push.failed-only", [{ message: `Guided ${r.skill} failed with a die that could re-roll, but no push was offered` }]);
   const after = await status(ctx);
   if (before && after && (before.health !== after.health || before.resolve !== after.resolve))
-    await ctx.find("rules", `An unpushed roll changed vitals (Health ${before.health}→${after.health}, Resolve ${before.resolve}→${after.resolve})`, "", bot);
+    await ctx.verify(bot, "push.cost", [{ message: `An unpushed roll changed vitals (Health ${before.health}→${after.health}, Resolve ${before.resolve}→${after.resolve})` }]);
 }
 
 module.exports = { wait, nav, dealDetective, readSheet, becomeActive, sheetRoll, openPlay, playBeat, status, report };
@@ -280,9 +285,9 @@ async function startFight(ctx, bot, pcs) {
   const all = await combatants(ctx);
   await report(ctx, bot, ref.initiative(all.map((c) => n(c.card))));
   const sortedCards = all.map((c) => n(c.card));
-  if (sortedCards.join() !== [...sortedCards].sort((a, b) => a - b).join()) await ctx.find("rules", `The turn order is not lowest card first: ${sortedCards.join(", ")}`, "", bot);
+  await ctx.verify(bot, "combat.initiative", (sortedCards.join() !== [...sortedCards].sort((a, b) => a - b).join()) ? [{ message: `The turn order is not lowest card first: ${sortedCards.join(", ")}` }] : []);
   const actor = all.find((c) => c.turn === "1");
-  if (!actor || n(actor.card) !== Math.min(...sortedCards)) await ctx.find("rules", `The lowest card (#${Math.min(...sortedCards)}) should act first, the tracker has ${actor ? actor.name + " #" + actor.card : "no one"} acting`, "", bot);
+  await ctx.verify(bot, "combat.initiative", (!actor || n(actor.card) !== Math.min(...sortedCards)) ? [{ message: `The lowest card (#${Math.min(...sortedCards)}) should act first, the tracker has ${actor ? actor.name + " #" + actor.card : "no one"} acting` }] : []);
   // A PC in the tracker is the sheet's own Health.
   for (const p of pcs) {
     const row = all.find((c) => c.name === p.mem.heroName);
@@ -318,8 +323,8 @@ async function fightTurn(ctx, bot, pcNames) {
   const after = await combatants(ctx), st2 = await ctx.screen.read("combat-status");
   const wantNext = order[(idx + 1) % order.length];
   const nowActing = after.find((c) => c.turn === "1");
-  if (nowActing && nowActing.name !== wantNext) await ctx.find("rules", `After ${actor.name}, ${wantNext} should act; the tracker has ${nowActing.name}`, "", bot);
-  if (idx === order.length - 1 && n(st2.round) !== n(status.round) + 1) await ctx.find("rules", `After the last card the Round should become ${n(status.round) + 1}, it shows ${st2.round}`, "", bot);
+  await ctx.verify(bot, "combat.initiative", (nowActing && nowActing.name !== wantNext) ? [{ message: `After ${actor.name}, ${wantNext} should act; the tracker has ${nowActing.name}` }] : []);
+  await ctx.verify(bot, "combat.initiative", (idx === order.length - 1 && n(st2.round) !== n(status.round) + 1) ? [{ message: `After the last card the Round should become ${n(status.round) + 1}, it shows ${st2.round}` }] : []);
   return "on";
 }
 
@@ -369,9 +374,9 @@ async function attack(ctx, bot, actor, target, pcNames) {
     const attSucc = ref.succOf, A = faces(att), Dd = faces(def);
     const margin = m.winner === "defender" ? n(m.def) - n(m.att) : n(m.att) - n(m.def);
     if (n(m.att) !== A.reduce((s, f) => s + attSucc(f), 0) || n(m.def) !== Dd.reduce((s, f) => s + attSucc(f), 0))
-      await ctx.find("rules", `${label}: the dice make ${A.reduce((s, f) => s + attSucc(f), 0)}–${Dd.reduce((s, f) => s + attSucc(f), 0)}, the app scored ${m.att}–${m.def}`, "", bot);
+      await ctx.verify(bot, "combat.opposed-melee", [{ message: `${label}: the dice make ${A.reduce((s, f) => s + attSucc(f), 0)}–${Dd.reduce((s, f) => s + attSucc(f), 0)}, the app scored ${m.att}–${m.def}` }]);
     const wantWinner = n(m.att) > n(m.def) ? "attacker" : n(m.def) > n(m.att) ? "defender" : "tie";
-    if (m.winner !== wantWinner) await ctx.find("rules", `${label}: ${m.att}–${m.def} is a ${wantWinner === "tie" ? "tie (no hit)" : wantWinner + " win"}, the app says ${m.winner}`, "", bot);
+    await ctx.verify(bot, "combat.opposed-melee", (m.winner !== wantWinner) ? [{ message: `${label}: ${m.att}–${m.def} is a ${wantWinner === "tie" ? "tie (no hit)" : wantWinner + " win"}, the app says ${m.winner}` }] : []);
     if (m.winner !== "tie")
       await report(ctx, bot, ref.hit({ kind: "melee", margin: null, attFaces: m.winner === "defender" ? Dd : A, defFaces: m.winner === "defender" ? A : Dd, wdamage: n(m.wdamage),
         // A crit is the attacker's: two successes over the defender with a Crushing/Piercing weapon.
@@ -443,7 +448,7 @@ async function advance(ctx, bot) {
       await wait(ctx, 200);
       const a = await vitals(ctx, bot);
       await report(ctx, bot, ref.specialty({ before: v.pp, after: a.pp, label: `${v.name} learns ${pick.key}` }));
-      if (!a.specialties.includes(pick.key)) await ctx.find("rules", `${v.name} paid for ${pick.key} and does not have it`, "", bot);
+      await ctx.verify(bot, "advance.specialty", (!a.specialties.includes(pick.key)) ? [{ message: `${v.name} paid for ${pick.key} and does not have it` }] : []);
       (ctx.mem.stats ||= {}).specialties = (ctx.mem.stats.specialties || 0) + 1;
     } else await ctx.screen.closeDialogs(2);
   }
@@ -489,8 +494,8 @@ async function buy(ctx, bot) {
   await wait(ctx, 250);
   const a = await vitals(ctx, bot);
   const cur = b.currency === "promotionPoints" ? "pp" : "chinyen";
-  if (a[cur] !== v[cur] - n(b.pay)) await ctx.find("rules", `Bought ${g.key} for ${b.pay}: ${cur} should go ${v[cur]} → ${v[cur] - n(b.pay)}, the sheet shows ${a[cur]}`, "", bot);
-  if (a.items !== v.items + 1) await ctx.find("rules", `Bought ${g.key}: the inventory should grow by one, it went ${v.items} → ${a.items}`, "", bot);
+  await ctx.verify(bot, "gear.buy", (a[cur] !== v[cur] - n(b.pay)) ? [{ message: `Bought ${g.key} for ${b.pay}: ${cur} should go ${v[cur]} → ${v[cur] - n(b.pay)}, the sheet shows ${a[cur]}` }] : []);
+  await ctx.verify(bot, "gear.buy", (a.items !== v.items + 1) ? [{ message: `Bought ${g.key}: the inventory should grow by one, it went ${v.items} → ${a.items}` }] : []);
   (ctx.mem.stats ||= {}).purchases = (ctx.mem.stats.purchases || 0) + 1;
 }
 
@@ -522,9 +527,9 @@ async function chase(ctx, bot) {
     await wait(ctx, 150);
     const s2 = await ctx.screen.read("chase-status");
     const want = closer ? Math.max(-1, d0 - 1) : Math.min(n(o.ranges), d0 + 1);
-    if (n(s2.dist) !== want) await ctx.find("rules", `Distance ${d0} moved ${closer ? "closer" : "farther"} should be ${want}, the chase shows ${s2.dist}`, "", bot);
+    await ctx.verify(bot, "chase.distance", (n(s2.dist) !== want) ? [{ message: `Distance ${d0} moved ${closer ? "closer" : "farther"} should be ${want}, the chase shows ${s2.dist}` }] : []);
     const caught = await ctx.screen.has("chase-caught");
-    if ((n(s2.dist) <= 0) !== caught) await ctx.find("rules", `At distance ${s2.dist} the prey is ${n(s2.dist) <= 0 ? "caught (Engaged)" : "not caught"}, the card ${caught ? "says caught" : "does not"}`, "", bot);
+    await ctx.verify(bot, "chase.distance", ((n(s2.dist) <= 0) !== caught) ? [{ message: `At distance ${s2.dist} the prey is ${n(s2.dist) <= 0 ? "caught (Engaged)" : "not caught"}, the card ${caught ? "says caught" : "does not"}` }] : []);
     if (n(s2.dist) <= 0 || n(s2.dist) >= n(o.ranges)) { (ctx.mem.story ||= []).push({ kind: "chase", text: n(s2.dist) <= 0 ? "The chase ends: caught." : "The chase ends: they got away." }); break; }
     await ctx.need(bot, "chase-next", null, "Chase:");
     await wait(ctx, 150);
@@ -554,7 +559,7 @@ async function gmCheck(ctx, bot, names) {
   const after = (await ctx.screen.all("gm-party")).find((r) => r.name === who.name);
   const track = act.startsWith("hp") ? ["health", "hmax"] : ["resolve", "rmax"];
   const want = act.endsWith("down") ? Math.max(0, n(who[track[0]]) - 1) : Math.min(n(who[track[1]]), n(who[track[0]]) + 1);
-  if (n(after[track[0]]) !== want) await ctx.find("rules", `GM ${act} on ${who.name}: ${track[0]} should be ${want}, the panel shows ${after[track[0]]}`, "", bot);
+  await ctx.verify(bot, "vitals.floor", (n(after[track[0]]) !== want) ? [{ message: `GM ${act} on ${who.name}: ${track[0]} should be ${want}, the panel shows ${after[track[0]]}` }] : []);
   ctx.mem.gmTouched = { name: who.name, [track[0]]: n(after[track[0]]) };
   (ctx.mem.stats ||= {}).gm = (ctx.mem.stats.gm || 0) + 1;
 }

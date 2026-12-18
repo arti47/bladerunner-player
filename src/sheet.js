@@ -204,15 +204,31 @@ function miniVitals(ch) {
     el("span", { class: "sheet-mini__v sheet-mini__v--health" }, `♥ ${ch.state.health}/${maxHealth(ch)}`),
     el("span", { class: "sheet-mini__v sheet-mini__v--resolve" }, `◈ ${ch.state.resolve}/${maxResolve(ch)}`));
 }
+let miniScroll = null;
 function watchVitals(vitals, mini) {
   vitalsObserver?.disconnect();
+  if (miniScroll) removeEventListener("scroll", miniScroll);
   if (!window.IntersectionObserver) return;
+  // Shown when the Vitals card is off screen — above, or to the side (another
+  // sheet page is showing) — and only once the app bar has scrolled away, so
+  // it never sits over the app title (UI bots, 2026-12-18). While it shows,
+  // the page tabs stick below it (--mini-h).
+  let away = false;
+  const update = () => {
+    const bar = document.querySelector(".appbar");
+    const on = away && (!bar || bar.getBoundingClientRect().bottom <= 0);
+    if (on === mini.classList.contains("sheet-mini--on")) return;
+    mini.classList.toggle("sheet-mini--on", on);
+    document.documentElement.style.setProperty("--mini-h", on ? `${mini.offsetHeight}px` : "0px");
+  };
   vitalsObserver = new IntersectionObserver(([e]) => {
-    // Off screen above, or off to the side (another sheet page is showing).
     const r = e.boundingClientRect;
-    mini.classList.toggle("sheet-mini--on", !e.isIntersecting && (r.bottom < 0 || r.right <= 0 || r.left >= innerWidth));
+    away = !e.isIntersecting && (r.bottom < 0 || r.right <= 0 || r.left >= innerWidth);
+    update();
   });
   vitalsObserver.observe(vitals);
+  miniScroll = () => update();
+  addEventListener("scroll", miniScroll, { passive: true });
 }
 
 // Attach the collapsed "how to use this" note to every section that has one.

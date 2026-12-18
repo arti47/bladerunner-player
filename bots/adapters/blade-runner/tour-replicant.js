@@ -100,7 +100,7 @@ async function byHand(ctx, bot) {
   const skills = Object.fromEntries(v.skills.split(",").map((x) => x.split("=")));
   S(ctx).attrs = attrs; S(ctx).skills = skills;
   await rep(ctx, bot, ref.creation({ years: v.years, nature: v.nature, attrs, skills, specialties: (v.specialties || "").split(",").filter(Boolean), pp: v.pp, label: v.name }));
-  if (v.secret !== "1") await ctx.find("rules", "A Secret Replicant build should be marked secret on the sheet", "", bot);
+  await ctx.verify(bot, "replicant.reveal", (v.secret !== "1") ? [{ message: "A Secret Replicant build should be marked secret on the sheet" }] : []);
   await step(ctx, { title: v.name, story: `${v.name}, ${v.years} ${v.archetype.replace(/_/g, " ")}, to all appearances human: Health ${v.hmax}, Resolve ${v.rmax}. The sheet carries a button nobody else can see the point of yet: Reveal Replicant identity.`, rule: "Derived Health and Resolve re-checked from the attributes on the sheet (§3.3).", ids: ["creation-budget", "start-points", "derived"] });
   return true;
 }
@@ -184,7 +184,7 @@ async function breakdown(ctx, bot) {
   while (await ctx.screen.has("roll-done")) { await ctx.screen.tap("roll-done"); await wait(ctx, 150); }
   await closeAll(ctx);
   const c = await sheet(ctx);
-  if (c.stresscrit && c.resolve >= 1) await ctx.find("rules", `Critical stress should clear once Resolve recovers (Resolve ${c.resolve}), the sheet still shows ${c.stresscrit}`, "", bot);
+  await ctx.verify(bot, "stress.critical", (c.stresscrit && c.resolve >= 1) ? [{ message: `Critical stress should clear once Resolve recovers (Resolve ${c.resolve}), the sheet still shows ${c.stresscrit}` }] : []);
   return true;
 }
 

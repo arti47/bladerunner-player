@@ -5,7 +5,7 @@
 // the net is capped at one (Ch03). Push re-rolls every die not showing a 1; each 1
 // in the final pool inflicts damage (STR/AGI) or stress (INT/EMP), and Replicants
 // always take stress (Ch03/Ch04). All rolls read successes; crit dice read faces.
-import { el, rollDie, successesFor, titleCase, outcomeSummary, SOLO_KEY } from "./core.js";
+import { el, rollDie, successesFor, isBane, titleCase, outcomeSummary, SOLO_KEY } from "./core.js";
 import * as D from "../data.js";
 import { NPCS } from "../data-npcs.js";
 import { CRITICAL_SUCCESS } from "../data-solo.js";
@@ -24,7 +24,7 @@ const dsize = (lvl) => D.LEVEL_DIE[lvl];
 const MANEUVER_DEFAULT = "C"; // no vehicle context: default Maneuverability for Driving
 
 // ---- pure roll helpers ----------------------------------------------------
-function makeDie(size) { const face = rollDie(size); return { size, face, succ: successesFor(face), bane: face === 1 }; }
+function makeDie(size) { const face = rollDie(size); return { size, face, succ: successesFor(face), bane: isBane(face) }; }
 // Build the pool for net advantage(+1)/none(0)/disadvantage(-1). [Ch03 p032]
 function poolFor(attrSize, skillSize, net) {
   let sizes;
