@@ -11,7 +11,7 @@ import { NPCS } from "../data-npcs.js";
 import { CRITICAL_SUCCESS } from "../data-solo.js";
 import * as R from "./rules.js";
 import { Store, Combat, RollLog } from "./store.js";
-import { modal, showToast, announce, feel } from "./ui.js";
+import { modal, showToast, announce, feel, termLegend } from "./ui.js";
 import { reclampVitals, isBrokenByDamage } from "./derived.js";
 import { Settings } from "./settings.js";
 import * as H from "../data-house.js";
@@ -306,6 +306,7 @@ export function openSkillRoll(ch, skillKey, onDone, { maneuver = null, quick = f
         const succ = sumSucc(st.dice), banes = sumBane(st.dice);
         b.append(rollSummary(sk.name, st.dice, st.net || 0));
         b.append(diceRow(st.dice));
+        b.append(diceWords());
         const oc = outcomeLine(succ, banes, st.pushed);
         Object.assign(oc.dataset, { botSkill: skillKey, botAttr: attrKey, botNet: String(st.net || 0), botAttrLevel: String(attrLevel()), botSkillLevel: String(ch.skills[skillKey]) });
         b.append(oc);
@@ -381,6 +382,7 @@ export function openOpposedSkillRoll(ch, onDone) {
         b.append(diceRow(st.mineDice, "attack"));
         b.append(el("div", { class: "card__eyebrow" }, `Them — ${R.skillName(st.theirSkillKey)} (${theirs})`));
         b.append(diceRow(st.theirDice, "defend"));
+        b.append(diceWords());
         b.append(el("div", { class: "roll-outcome", "data-bot": "opposed-result", "data-bot-mine": mine, "data-bot-theirs": theirs, "data-bot-winner": mine > theirs ? "initiator" : "opposed", "data-bot-pushed": st.pushed ? 1 : 0 },
           el("span", { class: "roll-outcome__main " + (mine > theirs ? "is-succ" : "is-fail") },
             mine > theirs ? "You win the opposition" : "They hold"),
@@ -476,6 +478,7 @@ export function proceduralRoll(ch, { skillKey, title, adv = 0, dis = 0, allowPus
           return;
         }
         b.append(diceRow(st.dice));
+        b.append(diceWords());
         b.append(outcomeLine(sumSucc(st.dice), sumBane(st.dice)));
         if (st.msg) b.append(el("div", { class: "roll-risk" }, st.msg));
         const actions = el("div", { class: "modal__actions" });
@@ -515,6 +518,7 @@ export function npcProceduralRoll({ title, size, adv = 0, note = null, label = "
           return;
         }
         b.append(diceRow(st.dice));
+        b.append(diceWords());
         b.append(outcomeLine(sumSucc(st.dice), sumBane(st.dice)));
         b.append(el("div", { class: "modal__actions" },
           el("button", { class: "btn btn--primary", onClick: () => { close(); onResult && onResult({ successes: sumSucc(st.dice) }); } }, "Apply result")));
@@ -690,6 +694,7 @@ export function openAttackRoll(ch, weapon, onDone) {
       const result = (b) => {
         const succ = sumSucc(st.dice), banes = sumBane(st.dice);
         b.append(diceRow(st.dice));
+        b.append(diceWords());
         b.append(outcomeLine(succ, banes, st.pushed));
         if (succ >= 1) b.append(damageBlock(ch, weapon, succ));
         if (st.note) b.append(el("div", { class: "roll-risk" }, st.note));
@@ -811,6 +816,11 @@ function autoNote(ch, skillKey, a) {
     ...(parts.length ? parts : ["none"]).map((p) => el("span", { class: "tag tag--sm" + (/−/.test(p) ? " tag--dis" : /\+/.test(p) ? " tag--adv" : "") }, p)));
 }
 // One line at the top of a result: what was rolled, from which dice.
+// The game words a roll result uses, each a tap away from its meaning (UX bots, 2026-12-18): the
+// dialogs had no room to explain them inline.
+function diceWords() {
+  return termLegend([["d6–d12", "Die sizes (d6–d12)"], ["Base Dice", "Base Dice"], ["Push", "Push"], ...(Settings.solo() ? [["Discovery Check", "Discovery Check"]] : [])]);
+}
 function rollSummary(name, dice, net) {
   const mod = net > 0 ? " · +1 advantage" : net < 0 ? " · disadvantage" : "";
   return el("div", { class: "roll-summary" }, `${name} · ${dice.map((d) => `d${d.size}`).join(" + ")}${mod}`);
@@ -988,6 +998,7 @@ function openCombatSkillExecute(c, rc, sk, attrLv, skLv, commit) {
       const result = (b) => {
         const succ = sumSucc(st.dice), banes = sumBane(st.dice);
         b.append(diceRow(st.dice));
+        b.append(diceWords());
         b.append(outcomeLine(succ, banes, st.pushed));
         b.append(nextSteps(rc.pc || null, sk, succ, (node) => b.insertBefore(node, b.lastChild)));
         if (st.note) b.append(el("div", { class: "roll-risk" }, st.note));
@@ -1061,6 +1072,7 @@ export function rollCombatDeathProcedure(c, inj, mode, commit, treaterId = null)
       const result = (b) => {
         const succ = sumSucc(st.dice);
         b.append(diceRow(st.dice));
+        b.append(diceWords());
         b.append(outcomeLine(succ, sumBane(st.dice), false));
         b.append(el("div", { class: "modal__actions" }, el("button", { class: "btn btn--primary", onClick: () => {
           close();
@@ -1216,6 +1228,7 @@ function openRangedAttack(c, rc, w, commit) {
       const result = (b) => {
         const succ = sumSucc(st.dice), banes = sumBane(st.dice);
         b.append(diceRow(st.dice, "attack"));
+        b.append(diceWords());
         const oc = outcomeLine(succ, banes, st.pushed);
         Object.assign(oc.dataset, { botKind: "ranged", botWeapon: w.key, botWdamage: typeof w.damage === "number" ? String(w.damage) : "", botFullauto: st.fullAuto ? "1" : "0",
           botSpilled: String(st.spilled || 0), botTarget: targetOf()?.name || "", botCritdie: w.critDie ? String(w.critDie) : "", botType: w.type || "" });
@@ -1432,6 +1445,7 @@ function runOpposedMeleeModal(c, rc, w, e, rEnemy, commit) {
         b.append(diceRow(st.attDice, "attack"));
         b.append(el("div", { class: "card__eyebrow" }, `Defender: ${e.name} (${defSucc} succ)`));
         b.append(diceRow(st.defDice, "defend"));
+        b.append(diceWords());
         // Play-bot reading: the exchange as the app scored it.
         const meleeRead = (winner, raw, wdmg) => ({ "data-bot": "melee-result", "data-bot-att": attSucc, "data-bot-def": defSucc, "data-bot-winner": winner,
           "data-bot-raw": raw, "data-bot-wdamage": wdmg, "data-bot-weapon": w.key, "data-bot-target": e.name, "data-bot-nodefence": noDefence ? 1 : 0,

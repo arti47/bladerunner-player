@@ -578,8 +578,9 @@ test("NPC rolls are never pushed [Solo p.010]", async (t) => {
   await page.waitForTimeout(150);
   await page.getByRole("button", { name: "Roll", exact: true }).first().click();
   await page.waitForTimeout(200);
-  const body = await page.$eval(".modal", (m) => m.textContent);
-  assert.ok(!/Push/.test(body), `no push button for an NPC roll: ${body.slice(0, 160)}`);
+  // (the Words line names "Push" as a glossary word since 2026-12-18 — look for the button itself)
+  const pushBtns = await page.$$eval(".modal button", (bs) => bs.filter((b) => /push the roll/i.test(b.textContent) || b.dataset.bot === "roll-push").length);
+  assert.equal(pushBtns, 0, "no push button for an NPC roll");
   await page.keyboard.press("Escape");
 });
 
@@ -4453,7 +4454,9 @@ test("round 4: toast and chase fit, FAB steps aside, Play crumbs, board tools, r
   await go("sheet");
   assert.equal(await p.$eval(".sheet-mini", (m) => m.classList.contains("sheet-mini--on")), false);
   await p.getByRole("tab", { name: "Record" }).click(); await p.waitForTimeout(600);
-  assert.equal(await p.$eval(".sheet-mini", (m) => m.classList.contains("sheet-mini--on")), true, "mini-vitals once Vitals is out of view (another page)");
+  // Since 2026-12-18 the bar also waits for the app bar to scroll away (it sat over the app title).
+  await p.evaluate(() => scrollTo(0, document.querySelector(".appbar").getBoundingClientRect().bottom + scrollY + 10)); await p.waitForTimeout(300);
+  assert.equal(await p.$eval(".sheet-mini", (m) => m.classList.contains("sheet-mini--on")), true, "mini-vitals once Vitals is out of view (another page) and the app bar has scrolled away");
   assert.match(await p.$eval(".sheet-mini", (m) => m.textContent), /\d+\/\d+.*\d+\/\d+/);
   await p.locator(".journal__entry", { hasText: "First entry" }).getByRole("button", { name: "delete entry" }).click(); await p.waitForTimeout(200);
   await p.locator(".toast__btn", { hasText: "Undo" }).click(); await p.waitForTimeout(250);
@@ -5230,5 +5233,60 @@ test("UI bots fixes: the mini-vitals bar waits for the app bar to scroll away an
   const spill = await p.evaluate(() => { const s = document.querySelector(".rules__topic strong"); s.textContent = "Augmentationsaugmentations"; const t = s.closest(".rules__topic").getBoundingClientRect(), r = s.getBoundingClientRect(); return r.right - t.right; });
   assert.ok(spill <= 1, `a long topic word wraps inside its tile (sticks out ${spill}px)`);
   assert.deepEqual(errs, []);
+  await ctx.close();
+});
+
+// UX bots, 2026-12-18: voice users say what a fight token shows; roll dialogs and the adversary
+// picker explain their words; the compact play bar keeps 44px targets; a theme change says so.
+test("UX bots round 2: fight tokens are named by what they show, dialogs carry a Words line, compact play-bar targets are 44px, a theme change is announced", async (t) => {
+  if (unavailable) return t.skip(unavailable);
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } });
+  const p = await ctx.newPage();
+  await p.route("**", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+  const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(`${base}/index.html#home`, { waitUntil: "load" });
+  await p.evaluate(async () => {
+    localStorage.clear(); localStorage.setItem("brp:settings", JSON.stringify({ theme: "dark", solo: true }));
+    const { Store } = await import("/src/store.js"); const { normalizeCharacter } = await import("/src/derived.js");
+    Store.setActiveId(Store.save(normalizeCharacter({ name: "Mirren Smythe", nature: "human", archetype: "enforcer", years: "rookie" })).id);
+    localStorage.setItem("brp:solo", JSON.stringify({ panel: "play", caseOpen: { no: 1, title: "X", assignment: "x", opened: Date.now() }, shiftNo: 3, timerDie: "D8" }));
+  });
+  await p.goto(`${base}/index.html?v1#solo`, { waitUntil: "load" }); await p.waitForTimeout(500);
+  for (const sel of [".vn__kit", ".vn__pill.term"]) for (const b of await p.locator(`.vn__bar ${sel}`).all()) { const r = await b.boundingBox(); assert.ok(r.width >= 44 && r.height >= 44, `${sel} is 44px (${r.width}×${r.height})`); }
+  await p.goto(`${base}/index.html?v2#combat`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  await p.click("[data-bot=combat-add-pc]"); await p.click("[data-bot=combat-add-npc]"); await p.waitForTimeout(250);
+  assert.ok(await p.locator(".modal .term-legend .term", { hasText: "Health" }).count(), "the adversary picker explains Health");
+  await p.click("[data-bot=npc-pick][data-bot-key=street_thug]"); await p.click("[data-bot=combat-draw]"); await p.waitForTimeout(400);
+  for (const tok of await p.locator("[data-bot=fight-token]").all()) {
+    const shown = (await tok.innerText()).split(/\s+/).filter(Boolean), name = await tok.getAttribute("aria-label");
+    for (const w of shown) assert.ok(name.includes(w), `"${name}" contains what the token shows ("${w}")`);
+  }
+  await p.goto(`${base}/index.html?v3#sheet`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  await p.click("[data-bot=skill][data-bot-key=observation]"); await p.waitForTimeout(400);
+  assert.ok(await p.locator(".modal .term-legend .term", { hasText: "Base Dice" }).count(), "a roll result explains Base Dice");
+  await p.click(".modal [data-bot=roll-done]");
+  await p.goto(`${base}/index.html?v4#settings`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  await p.locator(".segmented__opt", { hasText: "Light" }).click(); await p.waitForTimeout(300);
+  assert.match(await p.locator("#toast-region").innerText(), /Light theme on/, "the theme change is announced");
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
+
+// UX bots round 2 follow-up: the Words line must not take the dialog's first focus.
+test("a roll dialog's first focus is its own control, not a glossary word", async (t) => {
+  if (unavailable) return t.skip(unavailable);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
+  const p = await ctx.newPage();
+  await p.route("**", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+  await p.goto(`${base}/index.html#home`, { waitUntil: "load" });
+  await p.evaluate(async () => {
+    localStorage.clear(); localStorage.setItem("brp:settings", JSON.stringify({ theme: "dark" }));
+    const { Store } = await import("/src/store.js"); const { normalizeCharacter } = await import("/src/derived.js");
+    Store.setActiveId(Store.save(normalizeCharacter({ name: "Kaz", nature: "human", archetype: "enforcer", years: "rookie" })).id);
+  });
+  await p.goto(`${base}/index.html?f9#sheet`, { waitUntil: "load" }); await p.waitForTimeout(400);
+  await p.click("[data-bot=skill][data-bot-key=observation]"); await p.waitForTimeout(400);
+  assert.ok(await p.locator(".modal .term-legend").count(), "the Words line is there");
+  assert.equal(await p.evaluate(() => document.activeElement.classList.contains("term")), false, "first focus is not a glossary word");
   await ctx.close();
 });

@@ -2321,14 +2321,17 @@ body:has(.panel--play) .fab { display: none; }
    reads "S12", the pills drop their icons; the hidden words stay readable to a screen reader. */
 .vn__pill-abbr { display: none; }
 @media (max-width: 400px) {
-  .vn__bar { gap: 4px; }
-  .vn__who { min-width: 3em; max-width: 22%; }
+  .vn__bar { gap: 2px; padding-left: var(--sp-3); padding-right: var(--sp-3); }
+  .vn__who { min-width: 2.75em; max-width: 18%; }
+  .vn__pill--health, .vn__pill--resolve { padding-left: 2px; padding-right: 2px; }
   .vn__kit-text, .vn__pill-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .vn__pill-abbr { display: inline; }
   .vn__pill--shift .sclock, .vn__pill--timer .i { display: none; }
   .vn__kit { padding-left: var(--sp-2); padding-right: var(--sp-2); }
+  /* Still a full tap target (44px) when compact (UX bots, 2026-12-18). */
+  .vn__kit, .vn__pill.term { min-width: 44px; min-height: 44px; justify-content: center; }
 }
 @media (max-width: 340px) {
-  .vn__bar { gap: 2px; padding-left: var(--sp-3); padding-right: var(--sp-3); }
-  .vn__who { min-width: 2.5em; max-width: 15%; }
+  .vn__bar { gap: 1px; padding-left: var(--sp-2); padding-right: var(--sp-2); }
+  .vn__who { min-width: 2.5em; max-width: 14%; }
 }

@@ -385,7 +385,8 @@ function themeControl() {
     seg.append(el("button", {
       class: "segmented__opt" + (t === current ? " segmented__opt--on" : ""),
       "aria-pressed": t === current ? "true" : "false",
-      onClick: () => { Settings.setTheme(t); renderSettings(mount()); },
+      // Say what changed: a recolour alone reads as a tap that did nothing (UX bots, 2026-12-18).
+      onClick: () => { Settings.setTheme(t); renderSettings(mount()); showToast(t === "system" ? "Theme follows your device." : `${THEME_LABELS[t]} theme on.`); },
     }, THEME_LABELS[t]));
   }
   return el("div", { class: "settings__row settings__row--static" },

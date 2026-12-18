@@ -185,7 +185,13 @@ module.exports = {
   update: { sw: "service-worker.js", prompt: ".toast--action" },
   screens: ["home", "wizard", "sheet", "solo", "combat", "rules", "settings"],
   ends: [],
-  accept: [],
+  // Deliberate design (owner, 2026-12-18). Text at 200% is unsupported too (CLAUDE.md §5), but
+  // ux.accept cannot scope by persona, so the large-text findings stay in the report as known.
+  accept: [
+    { kind: "lost-place", why: "a reload closes an open dialog; the roll or pick it showed is already saved and the screen beneath comes back" },
+    { kind: "cut-off", screen: "^solo$", why: "the slim play bar shortens a long name with …; the full name is on the sheet" },
+    { kind: "far-by-keyboard", why: "the bottom nav comes last in the keyboard order, after the screen's own controls; Shift+Tab reaches it from the top" },
+  ],
   quiz: [
     { q: "How much Health does your detective have right now?", answer: "() => { const v = document.querySelector('[data-bot=play-status], [data-bot=sheet-vitals]'); return v ? v.dataset.botHealth + ' of ' + v.dataset.botHmax : ''; }" },
     { q: "What does a die need to show to count as a success?", answer: "() => '6 or higher (10 or higher counts twice)'" },

@@ -26,7 +26,8 @@ module.exports = {
   format: "jpeg",               // the dark theme draws a textured glow, scanlines and grain
   themes: { dark: { colorScheme: "dark", init: theme("dark") }, light: { colorScheme: "light", init: theme("light") } },
   // Things that change every run: clock readings on log rows and result slots, the one-line ticker.
-  mask: [".rolllog__time", ".result-slot__time", "#toast-region", ".notes__time", "time"],
+  // …and the ID card's badge number and barcode, drawn from the character's random id.
+  mask: [".rolllog__time", ".result-slot__time", "#toast-region", ".notes__time", "time", ".idcard__no", ".idcard__barcode"],
   // Text at 200% is not supported (owner, 2026-12-12): the app's own Text size goes to 130%, and the
   // viewport is zoom-locked on purpose (CLAUDE.md §5). Layout findings at the large-text size only.
   accept: ["overflow", "offscreen", "poke", "cut", "overlap", "bars"].map((kind) => ({ kind, screen: "large text", why: "text above 130% is unsupported by owner decision (CLAUDE.md §5, 2026-12-12)" })).concat([

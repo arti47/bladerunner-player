@@ -103,6 +103,7 @@ export function renderCombat(mount) {
   // row; tapping anyone else ATTACKS them with whoever is acting (you still pick
   // the weapon — the target is already chosen).
   if (state.active && ordered.length > 1) {
+    const initials = (name) => name.split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();
     const actor = ordered.find((x) => x.id === activeId);
     const strip = el("div", { class: "init-strip fight-stage", role: "group", "aria-label": "Turn order" });
     for (const c of ordered) {
@@ -110,7 +111,8 @@ export function renderCombat(mount) {
       const canHit = actor && !isActor && !actor.dead && actor.health > 0;
       const face = c.kind === "pc" ? portraitPlaceholder(c.name, "fight-token__face") : avatar(c.name, "fight-token__face");
       strip.append(el("button", { class: "init-strip__card fight-token" + (isActor ? " init-strip__card--on" : "") + (c.health <= 0 ? " init-strip__card--down" : "") + (c.kind === "pc" ? " fight-token--pc" : ""),
-        "aria-label": `${c.name} — card ${c.card ?? "none"}${isActor ? ", acting now" : canHit ? `, attack with ${actor.name}` : ""}`,
+        // The spoken name starts with what the token shows ("#3 ST"), so a voice user can say it (WCAG 2.5.3).
+        "aria-label": `${c.card ? `#${c.card}` : "No card"} ${initials(c.name)} — ${c.name}${isActor ? ", acting now" : canHit ? `, attack with ${actor.name}` : ""}`,
         "data-bot": "fight-token", "data-bot-name": c.name, "data-bot-card": c.card ?? "", "data-bot-acting": isActor ? 1 : 0, "data-bot-canhit": canHit ? 1 : 0,
         onClick: () => {
           if (canHit) { rollCombatAttack(actor, commit, { targetId: c.id }); return; }
@@ -119,7 +121,7 @@ export function renderCombat(mount) {
         el("span", { class: "init-strip__no" }, c.card ? `#${c.card}` : "—"),
         face,
         el("span", { class: "fight-token__hp", style: `--v:${c.maxHealth ? Math.max(0, c.health) / c.maxHealth : 0}` }),
-        el("span", { class: "init-strip__name" }, c.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase()),
+        el("span", { class: "init-strip__name" }, initials(c.name)),
         canHit ? el("span", { class: "fight-token__aim", "aria-hidden": "true" }, "🎯") : null));
     }
     wrap.append(strip);
@@ -332,6 +334,7 @@ function addActivePc(commit) {
 function addNpc(commit) {
   modal({ title: "Add adversary", sheet: true, search: true, render(body, close) {
     body.append(el("p", { class: "muted" }, "Typical NPCs from the core bestiary. Add as many as the scene needs."));
+    body.append(termLegend([["Health", "Health"], ["Replicant", "Replicant"]]));
     const list = el("div", { class: "picker" });
     for (const n of NPCS) list.append(el("button", { class: "list__row", "data-bot": "npc-pick", "data-bot-key": n.key, "data-bot-name": n.name, "data-bot-health": n.health, onClick: () => {
       close();

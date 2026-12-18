@@ -182,6 +182,14 @@ module.exports = {
   // rulebook checks (npx play-bots rules): dice, worked examples, random detectives, planted numbers.
   rules: require("./rules-table"),
   rulebook: require("./rulebook"),
+  // Planted bugs (npx play-bots mutate): each must be caught by the rule it breaks.
+  mutants: [
+    { id: "push-costs-nothing", rule: "push.cost", file: "src/roller.js", find: "bane: isBane(face) }; }", replace: "bane: false }; }" },
+    { id: "ten-is-one-success", rule: "dice.success", file: "src/core.js", find: "face >= DICE_RULES.double ? 2", replace: "face >= DICE_RULES.double ? 1" },
+    { id: "downtime-heals-two", rule: "recovery.downtime", file: "data.js", find: "downtimeHealthPerShift: { human: 1,", replace: "downtimeHealthPerShift: { human: 2," },
+    { id: "specialty-costs-four", rule: "advance.specialty", file: "data.js", find: "export const SPECIALTY_LEARN_COST_PP = 5;", replace: "export const SPECIALTY_LEARN_COST_PP = 4;" },
+    { id: "armor-rolls-one-die", rule: "combat.armor", file: "data.js", find: "export const ARMOR_DICE = 2;", replace: "export const ARMOR_DICE = 1;" },
+  ],
   // The UI checks (npx play-bots ui): every main screen, opened through the screen.
   ui: require("./ui-screens"),
   // The UX bots (npx play-bots ux): newcomer tasks by visible label, jargon, screen selectors.

@@ -82,7 +82,8 @@ export function modal({ title = "", render, dismissable = true, onClose, sheet =
   requestAnimationFrame(() => {
     // On a touch screen, do not open the keyboard by focusing a picker's search.
     const touch = !!window.matchMedia?.("(pointer: coarse)").matches;
-    const f = dialog.querySelector(touch ? "button, [href], input:not(.picker-search), select, textarea, [tabindex]" : "button, [href], input, select, textarea, [tabindex]");
+    // A glossary word (Words line) is never the first stop — the dialog's own controls are.
+    const f = dialog.querySelector(touch ? "button:not(.term), [href], input:not(.picker-search), select, textarea, [tabindex]" : "button:not(.term), [href], input, select, textarea, [tabindex]");
     (f || dialog).focus?.();
   });
   return { close, dialog, body };
