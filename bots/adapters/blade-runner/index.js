@@ -194,6 +194,8 @@ module.exports = {
   ui: require("./ui-screens"),
   // The UX bots (npx play-bots ux): newcomer tasks by visible label, jargon, screen selectors.
   ux: require("./ux"),
+  // Understanding (npx play-bots understand): does a beginner know what to do on every screen and moment?
+  understand: require("./understand"),
   // The AI player's driver (npx play-bots drive …).
   drive: {
     route: "() => location.hash.slice(1) || 'home'",
