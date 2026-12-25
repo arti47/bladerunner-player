@@ -1121,9 +1121,34 @@ let pendingTarget = null;
 
 // A tracker result's way on: "Next turn ›" moves the fight on (the usual next step), Done just
 // closes. Without it the result's only control closed the dialog. [UX bots, 2026-12-12]
+// Next turn never throws a hit away: while damage in this dialog is still to
+// apply, the button says so and applies it first. If that damage landed on a
+// Broken target it stays open, so the forced critical can be rolled.
+// [understanding check, 2026-12-25]
 function appendCombatDone(actions, close, commit) {
   actions.append(el("button", { class: "btn btn--ghost", "data-bot": "roll-done", onClick: () => close() }, "Done"));
-  if (Combat.get().active) actions.append(el("button", { class: "btn btn--primary", "data-bot": "roll-next-turn", onClick: () => { close(); nextTurn(commit); } }, "Next turn ›"));
+  if (!Combat.get().active) return;
+  const scope = () => actions.closest(".modal") || actions.parentElement || document;
+  const pending = () => [...scope().querySelectorAll("[data-bot=apply-damage]")].filter((b) => !b.disabled);
+  const next = el("button", { class: "btn btn--primary", "data-bot": "roll-next-turn", onClick: () => {
+    const p = pending();
+    if (p.length) {
+      const before = scope().querySelectorAll(".card--target-dmg .btn--roll").length;
+      p.forEach((b) => b.click());
+      if (scope().querySelectorAll(".card--target-dmg .btn--roll").length > before) { label(); return; }
+    }
+    close(); nextTurn(commit);
+  } }, "Next turn ›");
+  const label = () => {
+    const t = pending().length ? "Apply damage & next turn ›" : "Next turn ›";
+    if (next.textContent !== t) { next.textContent = t; next.dataset.botLabel = t.replace(" ›", ""); }
+  };
+  actions.append(next);
+  requestAnimationFrame(() => {
+    label();
+    const root = scope();
+    if (root !== document) new MutationObserver(label).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled"] });
+  });
 }
 
 export function rollCombatAttack(c, commit, { targetId = null } = {}) {

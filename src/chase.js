@@ -40,6 +40,8 @@ const vehicle = (key) => D.VEHICLES.find((v) => v.key === key) || null;
 const SIDES = [["prey", "Prey"], ["pursuer", "Pursuer"]];
 
 let setupOpen = false;
+// Guided play's "Get away": the tracker opens with the chase set-up unfolded.
+export function openChaseSetup() { setupOpen = true; }
 export function renderChaseCard(rerender) {
   const st = Chase.get();
   const commit = (mutate) => { mutate(st); Chase.save(st); rerender(); };

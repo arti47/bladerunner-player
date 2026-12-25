@@ -27,8 +27,9 @@ async function opening(ctx, bot) {
   await step(ctx, { title: "Re-dealing single cards", story: "Re-dealt the look (appearance, signature item, home) and the key memory. Each card rolls only its own tables.", rule: "Key memory is five tables (when, where, who, what, how it felt). Home is a D12 (1–4: the LAPD apartment in Sector 5).", ids: ["wizard-redeal", "wizard-rolls"] });
   await ctx.need(bot, "wizard-create", null, "Wizard:");
   await wait(ctx, 500);
+  if (!(await sheet(ctx))) { await ctx.screen.tap("nav", { where: { to: "detective" } }); await wait(ctx, 400); }   // from the cold open it lands on the case
   const v = await sheet(ctx);
-  if (!v) { await ctx.find("stall", "Creating the detective did not open the sheet", "", bot); return false; }
+  if (!v) { await ctx.find("stall", "Creating the detective opened neither the sheet nor the case", "", bot); return false; }
   bot.mem.heroName = v.name;
   await F.readSheet(ctx, bot);
   const attrs = Object.fromEntries(v.attrs.split(",").map((x) => x.split("=")));

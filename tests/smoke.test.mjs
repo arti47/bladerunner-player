@@ -1163,7 +1163,7 @@ test("guided play runs a whole case with one question at a time", async (t) => {
   await page.evaluate(() => { Math.random = () => 0.999; });
   await page.getByRole("button", { name: /I think .* did it/ }).click();
   await page.waitForTimeout(250);
-  assert.match(await cardText(), /pieces? of evidence: a D\d+ hunch/);
+  assert.match(await cardText(), /pieces? of evidence found since you met them: a D\d+ hunch/);
   await page.getByRole("button", { name: /Put it to the test/ }).click();
   await page.waitForTimeout(300);
   assert.match(await cardText(), /Case closed/);
@@ -1235,7 +1235,7 @@ test("a solo case can be opened, resumed, closed, and filed", async (t) => {
   assert.match(head, /Case #1 — The Tyrell Contract/);
   assert.match(head, /Shift 4/);
   assert.match(head, /1 open lead/);
-  assert.match(head, /Pick up where you left off/);
+  assert.match(head, /Shift 4 tools/);
 
   // End: closing files the case with what it cost and what it paid.
   await page.getByRole("button", { name: "Close the case", exact: true }).click();
@@ -4769,7 +4769,7 @@ test("linked tabs: one Countdown per Shift, sheet Shifts move the case, Leads ow
   assert.equal(st.timerDie, "D8", "no second Countdown check this Shift");
   assert.equal(st.play.event?.name, "Ambush", " the event the Shift tab fired is the one on the way");
   assert.match(await p.$eval(".play-card", (e) => e.textContent), /ambush/i);
-  await p.getByRole("button", { name: /Go in/ }).click(); await p.waitForTimeout(200);
+  await p.getByRole("button", { name: /go in/i }).click(); await p.waitForTimeout(200);
   assert.equal((await solo()).pendingEvent, null, "going in plays the interruption out");
 
   // 2. Play's own check marks the Shift and holds the event for the Scene tab.
@@ -5288,5 +5288,113 @@ test("a roll dialog's first focus is its own control, not a glossary word", asyn
   await p.click("[data-bot=skill][data-bot-key=observation]"); await p.waitForTimeout(400);
   assert.ok(await p.locator(".modal .term-legend").count(), "the Words line is there");
   assert.equal(await p.evaluate(() => document.activeElement.classList.contains("term")), false, "first focus is not a glossary word");
+  await ctx.close();
+});
+
+// Understanding check (2026-12-25): the eleven places a beginner got lost.
+test("understanding fixes: Next turn applies damage, enemy turn says you play them, events, notebook, accusation, rest, landing, wrap-up, Tools, filed cases, people", async (t) => {
+  if (unavailable) return t.skip(unavailable);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 820 } });
+  const p = await ctx.newPage();
+  await p.route("**", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+  const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(`${base}/index.html#home`, { waitUntil: "load" });
+  const seed = (solo, extra = {}) => p.evaluate(async ([solo, extra]) => {
+    localStorage.clear(); localStorage.setItem("brp:settings", JSON.stringify({ theme: "dark", solo: true }));
+    const { Store } = await import("/src/store.js"); const { normalizeCharacter } = await import("/src/derived.js");
+    const c = Store.save(normalizeCharacter({ name: "Kaz Ward", nature: "human", archetype: "enforcer", years: "rookie", state: { promotionPoints: 1 } }));
+    Store.setActiveId(c.id);
+    if (solo) localStorage.setItem("brp:solo", JSON.stringify(solo));
+    for (const k in extra) localStorage.setItem(k, typeof extra[k] === "string" ? extra[k] : JSON.stringify(extra[k](c)));
+    return c.id;
+  }, [solo, Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, typeof v === "function" ? null : v]))]);
+  const go = async (h) => { await p.goto(`${base}/index.html?${Math.random()}#${h}`, { waitUntil: "load" }); await p.waitForTimeout(450); };
+  const sus = (n, name) => ({ id: `s${n}`, name, detail: "Works as: Cook.", die: "D8", clues: 1, mine: null });
+  const open = { no: 1, title: "Low Tide", assignment: "Robbery", opened: Date.now() };
+
+  // 1 + 2: Next turn applies the pending damage; then the enemy's turn says you play them.
+  const id = await seed({ panel: "play", caseOpen: open });
+  await p.evaluate((id) => localStorage.setItem("brp:combat", JSON.stringify({ active: true, round: 1, turnIndex: 0, combatants: [
+    { id: "a", kind: "pc", charId: id, name: "Kaz Ward", nature: "human", health: 6, maxHealth: 6, card: 1 },
+    { id: "b", kind: "npc", npcKey: "street_thug", name: "Street Thug", nature: "human", health: 5, maxHealth: 5, card: 2 }] })), id);
+  await go("combat");
+  await p.locator("[data-bot=fight-token][data-bot-name='Street Thug']").click(); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector(".modal [data-bot=weapon-pick][data-bot-key=pkd_44]").click()); await p.waitForTimeout(300);
+  await p.evaluate(() => { Math.random = () => 0.999; });
+  await p.locator(".modal [data-bot=attack-go]").click(); await p.waitForTimeout(1500);
+  const next = p.locator(".modal [data-bot=roll-next-turn]");
+  assert.match(await next.innerText(), /Apply damage & next turn/, "Next turn says it will apply the damage");
+  await next.click(); await p.waitForTimeout(500);
+  const thug = await p.evaluate(() => JSON.parse(localStorage.getItem("brp:combat")).combatants.find((c) => c.id === "b"));
+  assert.ok(thug.health < 5, `the damage landed (thug at ${thug.health})`);
+  assert.match(await p.locator("[data-bot=fight-tip]").innerText(), /You play Street Thug too\. To have Street Thug attack Kaz Ward, tap Kaz Ward/, "the enemy's turn says who rolls for them");
+
+  // 3: a Countdown event offers a fight and a chase, and never just vanishes.
+  await seed({ panel: "play", caseOpen: open, shiftNo: 1, play: { caseNo: 1, stage: "travel", location: "Ruined Bar", event: { name: "Threat", examples: "Ambushed." }, suspects: [], clues: [] } });
+  await go("solo");
+  for (const a of ["event-fight", "event-chase", "go-in"]) assert.ok(await p.locator(`[data-bot=play-choice][data-bot-act=${a}]`).count(), `event choice ${a}`);
+  await p.locator("[data-bot=play-choice][data-bot-act=event-fight]").click(); await p.waitForTimeout(700);
+  assert.match(p.url(), /#combat/, "Fight it out opens the tracker");
+  assert.ok(await p.locator(".modal [data-bot=npc-pick]").count(), "…on the adversary picker");
+  assert.ok(await p.evaluate(() => JSON.parse(localStorage.getItem("brp:combat")).combatants.some((c) => c.kind === "pc")), "…with the detective in the fight");
+  const pl = await p.evaluate(() => JSON.parse(localStorage.getItem("brp:solo")).play);
+  assert.match(pl.lastNarration, /threat on the way/, "the place remembers the event");
+
+  // 4 + 6: notebook closes and accuses between places; every suspect can be accused; the cost is honest.
+  await seed({ panel: "play", caseOpen: open, shiftNo: 2, play: { caseNo: 1, stage: "plan", location: null, suspects: [sus(1, "Ana Bell"), sus(2, "Cass Beck")], clues: [{ name: "Knife", detail: "x", suspectId: "s1", suspectName: "Ana Bell" }] } });
+  await go("solo");
+  await p.click("[data-bot=play-notebook]"); await p.waitForTimeout(300);
+  assert.equal(await p.locator(".modal button", { hasText: /^Accuse / }).count(), 2, "accuse from the notebook between places");
+  await p.locator("[data-bot=notebook-close]").click(); await p.waitForTimeout(250);
+  assert.equal(await p.locator(".modal").count(), 0, "the notebook closes");
+  await p.click("[data-bot=play-notebook]"); await p.waitForTimeout(300);
+  await p.locator(".modal button", { hasText: "Accuse Ana Bell" }).click(); await p.waitForTimeout(400);
+  assert.match(await p.locator(".play-card, .vn").first().innerText(), /you have 1, so at most 1/, "the miss cost counts the points you have");
+  await p.evaluate(() => { Math.random = () => 0; });
+  await p.locator("[data-bot=play-choice][data-bot-act=test]").click(); await p.waitForTimeout(500);
+  const after = await p.evaluate(() => JSON.parse(localStorage.getItem("brp:solo")).play);
+  assert.equal(after.stage, "plan", "a miss between places goes back to choosing a place");
+  assert.match(after.lastNarration, /cleared\. It cost you 1 Promotion Point\..*1 clue on them stays in the Notebook/, after.lastNarration);
+  await seed({ panel: "play", caseOpen: open, play: { caseNo: 1, stage: "here", location: "Bar", found: 1, suspects: [sus(1, "Ana Bell"), sus(2, "Cass Beck")], clues: [] } });
+  await go("solo");
+  assert.equal(await p.locator("[data-bot=play-choice][data-bot-act=accuse]").count(), 2, "every suspect can be accused at a place");
+
+  // 7: rest from the case; the message says what really healed.
+  await seed({ panel: "play", caseOpen: open, shiftNo: 1, play: { caseNo: 1, stage: "plan", suspects: [], clues: [] } });
+  await go("solo");
+  await p.locator("[data-bot=play-choice][data-bot-act=rest]").click(); await p.waitForTimeout(300);
+  await p.locator(".modal [data-bot=dialog-cancel]").click(); await p.waitForTimeout(400);
+  assert.match(await p.locator("#toast-region").innerText(), /already at full Health and Resolve/, "no healing claimed at full vitals");
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("brp:solo")).shiftNo), 2, "resting moves the case a Shift");
+
+  // 9 + 10: the wrap-up line on a solved case; Tools names the Shift.
+  await seed({ panel: "play", caseOpen: open, play: { caseNo: 1, stage: "solved", verdict: { culprit: "Ana Bell", title: "It was Ana Bell", prose: "The evidence holds." }, suspects: [], clues: [] } });
+  await go("solo");
+  assert.match(await p.locator("[data-bot=play-card]").innerText(), /It's solved\. Play a wrap-up scene if you like/, "the solved card explains the wrap-up line");
+  await seed({ panel: "case", caseOpen: open, shiftNo: 2 });
+  await p.evaluate(() => localStorage.setItem("brp:settings", JSON.stringify({ theme: "dark", solo: true, veteran: true })));
+  await go("solo");
+  assert.ok(await p.locator(".next-bar button", { hasText: "Back to the story" }).count(), "the amber step is back to the story");
+  assert.ok(await p.locator(".card button", { hasText: "Shift 2 tools" }).count(), "Tools names the Shift you are on");
+
+  // 11: a filed case opens and reads back its notes.
+  await seed(null, { "brp:cases": JSON.stringify({ files: [{ id: "f1", no: 1, title: "Low Tide", culprit: "Ana Bell", outcome: "In the rain.", shifts: 3, pp: 2, humanity: 0, notes: "=== CASE BRIEFING ===\n✎ The cook lied." }], nextNo: 2 }) });
+  await go("characters"); await p.locator(".segmented__opt, button", { hasText: "Case files" }).first().click(); await p.waitForTimeout(300);
+  await p.locator("[data-bot=case-file-read] summary").click(); await p.waitForTimeout(200);
+  assert.match(await p.locator("[data-bot=case-file-read]").innerText(), /The cook lied/, "the filed case reads back what was written");
+
+  // 5: people are one job, labelled, with no dice codes.
+  const d = await p.evaluate(async () => (await import("/src/board.js")).rollSuspect().detail);
+  assert.match(d, /^Works as: [^.]+\./, d); assert.doesNotMatch(d, /\(\w\/\w\)|D\d+\/D\d+/, d);
+
+  // 8: "Just start playing" lands on the case after creating a detective.
+  await p.evaluate(() => { localStorage.clear(); localStorage.setItem("brp:settings", JSON.stringify({ theme: "dark" })); });
+  await go("home");
+  await p.click("[data-bot=just-play]"); await p.waitForTimeout(400);
+  await p.click("[data-bot=wizard-deal]"); await p.waitForTimeout(300);
+  await p.click("[data-bot=wizard-create]"); await p.waitForTimeout(600);
+  assert.match(p.url(), /#solo/, "creating from Just start playing lands on the case");
+  assert.ok(await p.locator("[data-bot=play-card]").count(), "…on the guided card");
+  assert.deepEqual(errs, []);
   await ctx.close();
 });

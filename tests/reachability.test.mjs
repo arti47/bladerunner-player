@@ -332,8 +332,11 @@ async function coldStart() {
   trail.push((await finish.textContent()).trim().slice(0, 30));
   await finish.click();
   await page.waitForTimeout(400);
-  const onSheet = await page.evaluate(() => location.hash === "#sheet" && !!document.querySelector(".sheet"));
-  if (!onSheet) add("R7", "cold start", `clicking through did not land on a character sheet; trail: ${trail.join(" → ")}`);
+  // The outcome is the character, landed on: their sheet, or — from "Just start
+  // playing", which promises a case (understanding check, 2026-12-25) — the case.
+  const landed = await page.evaluate(() => !!localStorage.getItem("brp:activeCharacter") &&
+    ((location.hash === "#sheet" && !!document.querySelector(".sheet")) || (location.hash === "#solo" && !!document.querySelector("[data-bot=play-card]"))));
+  if (!landed) add("R7", "cold start", `clicking through did not land on the new character's sheet or case; trail: ${trail.join(" → ")}`);
 }
 
 // R1 (static) — a crawler cannot find a capability that was never wired to a
@@ -373,7 +376,7 @@ const CHECKS = [
   ["R4", "every empty state names a control on that screen"],
   ["R5", "no control throws or leaves the screen broken"],
   ["R6", "anything the app can write for you has a control that writes it"],
-  ["R7", "a cold start reaches a character sheet by clicking alone"],
+  ["R7", "a cold start reaches a new character (its sheet or its case) by clicking alone"],
   ["R8", "every surfaced panel can explain what it is"],
   ["R9", "dialog contents: named controls, filled choosers, one default action"],
 ];

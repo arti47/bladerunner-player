@@ -92,8 +92,9 @@ async function byHand(ctx, bot) {
   await next(ctx);
   await step(ctx, { title: "Step 10 — review", story: "The review is the ID card about to be issued, and the hand: any card can still be re-dealt or edited.", ids: ["wizard-hand"] });
   await ctx.need(bot, "wizard-create", null, "Wizard:"); await wait(ctx, 500);
+  if (!(await sheet(ctx))) { await ctx.screen.tap("nav", { where: { to: "detective" } }); await wait(ctx, 400); }   // from the cold open it lands on the case
   const v = await sheet(ctx);
-  if (!v) { await ctx.find("stall", "Creating the detective did not open the sheet", "", bot); return false; }
+  if (!v) { await ctx.find("stall", "Creating the detective opened neither the sheet nor the case", "", bot); return false; }
   bot.mem.heroName = v.name;
   await F.readSheet(ctx, bot);
   const attrs = Object.fromEntries(v.attrs.split(",").map((x) => x.split("=")));

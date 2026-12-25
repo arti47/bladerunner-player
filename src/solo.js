@@ -22,7 +22,7 @@ import { el, sectionTitle, segmentNav, resultSlot, renderToHtml, rollLogCard, sh
 import { rollDie, successesFor, uid, clear, TUTORIAL_KEY, SOLO_KEY, stripGlyphs } from "./core.js";
 import { lookupRange, rollColumn, rollGrouped } from "./rules.js";
 import { RollLog, Store, Combat } from "./store.js";
-import { applyInvestigationShift, applyDowntimeShift, downtimeLimitFor, maxHealth, maxResolve } from "./derived.js";
+import { applyInvestigationShift, applyDowntimeShift, downtimeText, downtimeLimitFor, maxHealth, maxResolve } from "./derived.js";
 import { openSkillRoll, openWeaponPicker, openOpposedSkillRoll } from "./roller.js";
 import { navigate } from "./router.js";
 import { Board, renderBoardPanel } from "./board.js";
@@ -231,6 +231,21 @@ export function renderSolo(mount, rerender) {
     try { RollLog.add({ label, text, source: "solo" }); } catch {}
     rerender();
   };
+  // One Downtime Shift, from Wrap or from ▶ Play: the character heals, the case
+  // moves on a Shift, and the record says what really healed.
+  function takeDowntime(ch, care) {
+    const r = applyDowntimeShift(ch, care);
+    Store.save(ch);
+    st.shiftNo = (st.shiftNo || 1) + 1;
+    st.shiftFlags = {};
+    st.pendingEvent = null;
+    writeSoloState(st);
+    warnShiftSaves(ch);
+    const words = downtimeText(r);
+    record("Downtime", `${words.replace(/^Downtime Shift: /, "")} · counter reset`, `[Downtime] ${words.replace(/^Downtime Shift: /, "")}`);
+    showToast(words);
+    return r;
+  }
   // Note-writers mutate the SAME `st` object record() uses, so combined
   // operations (e.g. full-briefing = addNote + record) never clobber.
   // Notes read top to bottom — the newest entry lands at the bottom.
@@ -373,6 +388,10 @@ export function renderSolo(mount, rerender) {
       opened: c.opened, closed: Date.now(),
       character: ch?.name || c.character || null,
     };
+    // Keep what was written during the case with its file, so Files can read it
+    // back: everything since the previous case was closed. [understanding check]
+    { const pad = String(st.scratchpad || ""), m = [...pad.matchAll(/^=== CASE #\d+ CLOSED.*$/gm)].pop();
+      file.notes = (m ? pad.slice(m.index + m[0].length) : pad).trim().slice(-4000); }
     Cases.add(file);
     st.scratchpad = appendToNotes(st.scratchpad, caseSummary(file));
     st.caseOpen = null;
@@ -658,7 +677,9 @@ export function renderSolo(mount, rerender) {
       head.append(el("p", { class: "muted small" },
         `Shift ${st.shiftNo || 1} · ${openLeads} open lead${openLeads === 1 ? "" : "s"}${boxes ? ` · ${boxes} on the board` : ""}`));
       head.append(el("div", { class: "btn-row" },
-        btn("Pick up where you left off →", () => { st.panel = "shift"; writeSoloState(st); rerender(); window.scrollTo(0, 0); }, "roll"),
+        // Back into the guided story; the amber bar below opens the Shift tools —
+        // two buttons that went to the same place read as a riddle. [understanding check]
+        btn(`Shift ${st.shiftNo || 1} tools →`, () => { st.panel = "shift"; writeSoloState(st); rerender(); window.scrollTo(0, 0); }, "roll"),
         btn("✔ Close the case", closeCase, "sm ghost"),
         btn("✎ Rename", async () => {
           const t = await promptModal("Case name", { title: "Rename the case", value: c.title, okLabel: "Rename" });
@@ -824,7 +845,8 @@ export function renderSolo(mount, rerender) {
 
     // The sticky next step exists once there is a case to be briefed on; before
     // that, "Open a case" on the on-ramp is the next step.
-    if (st.caseOpen) root.append(el("div", { class: "btn-row next-bar" }, btn("Briefed — start the first Shift →", () => { st.panel = "shift"; writeSoloState(st); rerender(); }, "primary")));
+    // Name the step from where the case is: on Shift 2 this is not "the first". [understanding check]
+    if (st.caseOpen) root.append(el("div", { class: "btn-row next-bar" }, btn("▶ Back to the story", () => { st.panel = "play"; writeSoloState(st); rerender(); window.scrollTo(0, 0); }, "primary")));
 
     // Case Table 3: D8 type, then D6 each for occupation, quirk, and both names.
     // Closed cases, newest first. Never wiped by "Start a fresh case".
@@ -1077,6 +1099,12 @@ export function renderSolo(mount, rerender) {
       save: () => writeSoloState(st),
       openCase, closeCase, ensureNoOpenCase, applyPoints, addNote, pin: pinNote, pinNote,
       rollBriefing, rollMainNpc,
+      // Rest from the case itself (the Wrap tab's "Take Downtime instead").
+      restShift: async () => {
+        const ch = Store.getActive(); if (!ch) return false;
+        const care = await confirmModal("Spend this Downtime under medical care (or with a MedChecker)?", { title: "Rest a Shift (Downtime)", okLabel: "With care", cancelLabel: "On your own" });
+        takeDowntime(ch, care); return true;
+      },
       endShift: () => {
         const ch = Store.getActive();
         const closed = st.shiftNo || 1;
@@ -1201,15 +1229,7 @@ export function renderSolo(mount, rerender) {
       btn("\u{1F6CC} Take Downtime instead", async () => {
         if (!ch) { showToast("No active character.", { kind: "warn" }); return; }
         const care = await confirmModal("Spend this Downtime under medical care (or with a MedChecker)?", { title: "Downtime Shift", okLabel: "With care", cancelLabel: "On your own" });
-        const r = applyDowntimeShift(ch, care);
-        Store.save(ch);
-        st.shiftNo = (st.shiftNo || 1) + 1;
-        st.shiftFlags = {};
-        st.pendingEvent = null;
-        writeSoloState(st);
-        warnShiftSaves(ch);
-        record("Downtime", `+${r.health} Health, +${r.resolve} Resolve \u00b7 counter reset`, `[Downtime] +${r.health} Health, +${r.resolve} Resolve`);
-        showToast(`Downtime Shift: +${r.health} Health, +${r.resolve} Resolve.`);
+        takeDowntime(ch, care);
       }, "ghost")));
     endCard.append(el("p", { class: "muted small" }, "No Countdown Event Check on a Downtime Shift."));
     if (st.caseOpen) endCard.append(el("div", { class: "btn-row" },

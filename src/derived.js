@@ -123,10 +123,20 @@ export function applyInvestigationShift(ch) {
 // A Shift of Downtime: heal, clear the stress effect, reset the Shift counter.
 export function applyDowntimeShift(ch, care = false) {
   const health = D.RECOVERY.downtimeHealthPerShift[ch.nature] + (care ? D.RECOVERY.medicalCareBonusHealth : 0);
+  const before = { health: ch.state.health, resolve: ch.state.resolve };
   ch.state.health = Math.min(maxHealth(ch), ch.state.health + health);
   ch.state.resolve = Math.min(maxResolve(ch), ch.state.resolve + 1); // +1 Resolve/Shift, all natures
   ch.state.shiftsSinceDowntime = 0;
   ch.state.shiftUses = {};
   if (ch.state.resolve >= 1) ch.state.criticalStress = null;
-  return { health, resolve: 1 };
+  // `health`/`resolve` are what the rule offers; `gained` is what actually healed.
+  return { health, resolve: 1, before, after: { health: ch.state.health, resolve: ch.state.resolve },
+    gained: { health: ch.state.health - before.health, resolve: ch.state.resolve - before.resolve } };
+}
+// What a Downtime Shift did, in words — never more healing than happened.
+// [understanding check, 2026-12-25]
+export function downtimeText(r) {
+  const part = (k, label) => r.gained[k] > 0 ? `${label} ${r.before[k]} → ${r.after[k]}` : null;
+  const healed = [part("health", "Health"), part("resolve", "Resolve")].filter(Boolean);
+  return healed.length ? `Downtime Shift: ${healed.join(", ")}.` : "Downtime Shift: you were already at full Health and Resolve — the Shift count is back to 0.";
 }

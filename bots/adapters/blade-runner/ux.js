@@ -15,7 +15,7 @@ async function firstRun(u) {
   await u.tap("Just start playing");
   await u.tap("Roll me a whole Blade Runner");
   await u.tap("Create Blade Runner");
-  // A quick double tap on Create can land on the sheet's "Back to the solo case": come back.
+  // Create lands on the case (from "Just start playing"): go to the sheet.
   await u.wait(400);
   if (!(await u.sees("Opposed roll"))) await u.tap({ css: "#nav [aria-label=Detective]", label: "Detective" });
 }

@@ -19,12 +19,14 @@ import { showToast, promptModal, sectionTitle, termify, hint, typeText, modal, e
 import { lookupRange, rollColumn, skill as findSkill } from "./rules.js";
 import { Store, RollLog } from "./store.js";
 import { maxHealth, maxResolve } from "./derived.js";
-import { rollClue, rollSuspect, Board, addBox, connect, byId, isFull } from "./board.js";
+import { rollClue, rollSuspect, personDetail, Board, addBox, connect, byId, isFull } from "./board.js";
 import { skillPool, pushPoolPublic, poolIsPushable, dieNode } from "./roller.js";
 import * as H from "../data-house.js";
 import { placeArt, portraitPlaceholder, shiftClock } from "./art.js";
 import { bigScene, cityMap } from "./scenes.js";
 import { rollMeaning } from "./meanings.js";
+import { prepareFight } from "./combat.js";
+import { openChaseSetup } from "./chase.js";
 
 // The four things a detective does at a place, in the player's words, each
 // mapped to the skill the book would have you roll.
@@ -201,6 +203,8 @@ export function renderPlayPanel(root, ctx) {
         body.append(el("p", { class: "nb__case" }, el("strong", {}, st.caseOpen?.title || "Untitled case"),
           st.caseOpen?.assignment ? el("span", { class: "muted small nb__assign" }, st.caseOpen.assignment) : null));
         const sus = p.suspects || [];
+        // Accuse from the street too, not only at a place. [understanding check]
+        const canAccuse = p.stage === "here" || p.stage === "plan";
         body.append(head(`Suspects (${sus.length})`));
         if (!sus.length) body.append(el("p", { class: "muted small" }, "No one yet — talk to people or put the word out."));
         sus.forEach((s, i) => body.append(el("div", { class: "nb__row nb__row--suspect" + (i === 0 ? " is-focus" : "") },
@@ -212,7 +216,8 @@ export function renderPlayPanel(root, ctx) {
             s.mine ? el("p", { class: "nb__mine" }, s.mine) : null,
             el("div", { class: "btn-row nb__acts" },
               i > 0 ? btn("Point new clues at them", go(() => set({ suspects: [s, ...sus.filter((x) => x !== s)] })), "sm ghost") : null,
-              p.stage === "here" ? btn(`Accuse ${s.name}`, go(() => set({ stage: "accuse", suspects: [s, ...sus.filter((x) => x !== s)] })), "sm") : null)))));
+              canAccuse ? btn(`Accuse ${s.name}`, go(() => set({ stage: "accuse", suspects: [s, ...sus.filter((x) => x !== s)] })), "sm") : null)))));
+        if (sus.length && !canAccuse) body.append(el("p", { class: "muted small" }, "Finish what is on screen first — then you can accuse from here."));
         const clues = p.clues || [];
         body.append(head(`Evidence (${clues.length})`));
         if (!clues.length) body.append(el("p", { class: "muted small" }, "Nothing yet — look a place over or examine something."));
@@ -229,6 +234,7 @@ export function renderPlayPanel(root, ctx) {
         const ta = el("textarea", { id: "nb-line", class: "input", rows: "2", placeholder: "A thought, a hunch, what you'll do next…" });
         body.append(el("label", { class: "visually-hidden", for: "nb-line" }, "Write a line in the case notes"), ta,
           el("div", { class: "btn-row modal__actions" },
+            (() => { const b = btn("Close — back to the case", close, "ghost"); b.dataset.bot = "notebook-close"; return b; })(),
             btn("Open the full notes", go(() => { st.panel = "notes"; save(); rerender(); }), "ghost"),
             btn("✎ Add the line", () => { const v = ta.value.trim(); if (!v) { ta.focus(); return; } close(); say(`✎ ${v}`); showToast("Written in your notes."); }, "primary")));
       },
@@ -307,6 +313,8 @@ export function renderPlayPanel(root, ctx) {
       choices: [
         ...opts.map((o) => [`📍 ${o}`, () => goTo(o), "dest", o, "go"]),
         ["✎ Somewhere else", askPlace, "sm ghost", null, "go-elsewhere"],
+        // Resting lives in the case too, not only under Tools ▸ Wrap. [understanding check]
+        ["🛌 Rest a Shift (Downtime)", restHere, "sm ghost", null, "rest"],
         ["✦ Give me an idea", () => idea("locations"), "sm ghost", null, "idea"],
         ["🎲 Different options", () => set({ options: null }), "sm ghost", null, "reroll-places"],
       ],
@@ -325,9 +333,27 @@ export function renderPlayPanel(root, ctx) {
         : ["You get there without trouble."],
       write: { label: ev ? "What happens? (optional)" : "First look at the place (optional)", placeholder: ev ? "How it plays out…" : "Rain, neon, who's watching…" },
       // Going in is playing the event out — the Scene tab's Interruption clears too.
+      // An event offers real moves (a fight, a chase) beside writing it out, and
+      // the place remembers it, so it never just vanishes. [understanding check]
       bot: cdBot(),
-      choices: [["Go in →", () => { const v = takeDraft(); if (v) say(`✎ ${v}`); if (ev) st.pendingEvent = null; set({ stage: "here", event: null, lastMine: v || p.lastMine || null }); }, null, null, "go-in"]],
+      choices: ev ? [
+        ["✎ Write what happens, then go in →", () => meet("write"), null, null, "go-in"],
+        ["⚔ If it turns into a fight", () => meet("fight"), "sm ghost", null, "event-fight"],
+        ["🏃 If it turns into a chase", () => meet("chase"), "sm ghost", null, "event-chase"],
+      ] : [["Go in →", () => { const v = takeDraft(); if (v) say(`✎ ${v}`); set({ stage: "here", event: null, lastMine: v || p.lastMine || null }); }, null, null, "go-in"]],
     });
+  }
+
+  // Playing out a Countdown event: in words, or in the tracker as a fight or a chase.
+  function meet(how) {
+    const ev = p.event; if (!ev) return;
+    const v = takeDraft(); if (v) say(`✎ ${v}`);
+    st.pendingEvent = null;
+    const what = ev.name.toLowerCase();
+    set({ stage: "here", event: null, lastMine: v || p.lastMine || null,
+      lastNarration: how === "write" ? `After the ${what} on the way, you go in.` : `The ${what} on the way — play it out in the ${how}, then carry on here.` });
+    if (how === "fight") { say(`⚔ The ${what} turns into a fight.`); prepareFight(); navigate("combat"); }
+    if (how === "chase") { say(`🏃 The ${what} turns into a chase.`); openChaseSetup(); navigate("combat"); requestAnimationFrame(() => setTimeout(() => document.querySelector(".chase-setup")?.scrollIntoView({ block: "center" }), 300)); }
   }
 
   // At the place: what do you do?
@@ -344,7 +370,8 @@ export function renderPlayPanel(root, ctx) {
         found >= ACTIONS_PER_LOCATION ? "You've turned this place over. Try somewhere else." : null],
       choices: [
         ...ACTIONS.map((a) => [a.verb, () => doAction(a), found >= ACTIONS_PER_LOCATION ? "sm ghost" : "dest", null, `skill-${a.key}`]),
-        suspects.length ? [`🎯 I think ${suspects[0].name} did it`, () => set({ stage: "accuse" }), "dest", null, "accuse"] : null,
+        // Every suspect can be accused from here, not only the first. [understanding check]
+        ...suspects.slice(0, 3).map((s) => [`🎯 I think ${s.name} did it`, () => set({ stage: "accuse", suspects: [s, ...suspects.filter((x) => x !== s)] }), "dest", s.name, "accuse"]),
         ["🚕 Go somewhere else", nextShift, found >= ACTIONS_PER_LOCATION ? "primary" : "sm ghost", null, "next-shift"],
         ["✦ Give me an idea", () => idea(suspects.length ? "characters" : "actions"), "sm ghost", null, "idea"],
       ],
@@ -396,15 +423,24 @@ export function renderPlayPanel(root, ctx) {
       title: `Is it ${s.name}?`,
       bot: { suspect: s.name, die: s.die, clues: s.clues },
       art: withFace(bigScene("interrogation", s.name), s.name, "vn__face--lineup"),
-      tip: hint("accuse", `The test rolls your hunch's dice. Any success closes the case (+${S.HYPOTHESIS_CHECK.success.pp} Promotion Points or more); none costs you ${Math.abs(S.HYPOTHESIS_CHECK.failure.pp)}.`, "first"),
+      tip: hint("accuse", `The test rolls your hunch's dice. Any success closes the case (+${S.HYPOTHESIS_CHECK.success.pp} Promotion Points or more).`, "first"),
+      // The cost as it will really land: points never go below 0. [understanding check]
       prose: [raw(s.detail), s.mine ? raw(`You wrote: “${s.mine}”`) : null,
-        `${s.clues} piece${s.clues === 1 ? "" : "s"} of evidence: a ${s.die} hunch.`],
+        `${s.clues} piece${s.clues === 1 ? "" : "s"} of evidence found since you met them: a ${s.die} hunch.`,
+        missCost()],
       choices: [
         ["⚖ Put it to the test", () => testAccusation(s), "primary", null, "test"],
-        ["Not yet — keep digging", () => set({ stage: "here" }), "sm ghost", null, "not-yet"],
+        ["Not yet — keep digging", () => set({ stage: p.location ? "here" : "plan" }), "sm ghost", null, "not-yet"],
         (p.suspects.length > 1) ? ["Someone else", cycleSuspect, "sm ghost", null, "someone-else"] : null,
       ],
     });
+  }
+
+  function missCost() {
+    const lose = Math.abs(S.HYPOTHESIS_CHECK.failure.pp), have = ch.state.promotionPoints || 0;
+    return have >= lose ? `A miss costs ${lose} Promotion Points (you have ${have}).`
+      : have > 0 ? `A miss costs up to ${lose} Promotion Points — you have ${have}, so at most ${have}.`
+      : "A miss costs Promotion Points, but you have none left to lose.";
   }
 
   function solved() {
@@ -413,7 +449,9 @@ export function renderPlayPanel(root, ctx) {
       title: p.verdict?.title || "That's the case",
       bot: checkBot(),
       art: bigScene("solved", p.verdict?.culprit || ""),
-      prose: [p.verdict?.prose ? raw(p.verdict.prose) : null],
+      prose: [p.verdict?.prose ? raw(p.verdict.prose) : null,
+        // The book's wrap-up line is advice, not an order. [understanding check]
+        "It's solved. Play a wrap-up scene if you like (Keep playing this one), or File it now."],
       write: { label: "How did it go down? (optional)", placeholder: "The last scene, in a line or two…" },
       choices: [
         ["✔ File it and take the next case", async () => { const v = takeDraft(); if (v) say(`✎ ${v}`); await closeCase({ culprit: p.verdict?.culprit, outcome: v || p.verdict?.outcome }); set(blank()); }, "primary", null, "file"],
@@ -490,7 +528,7 @@ export function renderPlayPanel(root, ctx) {
     let npc = rollMainNpc();
     for (let i = 0; i < 8 && taken.has(npc.name); i++) npc = rollMainNpc(); // two people, one name reads as a bug
     const flavour = rollSuspect();
-    return { name: npc.name, detail: `${npc.occ} — ${npc.quirk}. ${flavour.detail}` };
+    return { name: npc.name, detail: personDetail({ ...flavour.parts, occ: npc.occ, quirk: npc.quirk }) };
   }
 
   function rollPlaces() { return [1, 2, 3].map(() => `${rollColumn(S.LOCATION_ENVIRONMENT).entry} ${rollColumn(S.LOCATION_PLACE).entry}`); }
@@ -684,6 +722,10 @@ export function renderPlayPanel(root, ctx) {
   function cycleSuspect() { set({ suspects: [...(p.suspects || []).slice(1), (p.suspects || [])[0]].filter(Boolean) }); }
 
   // Moving on ends the Shift: the character's counter advances on the sheet.
+  async function restHere() {
+    if (!ctx.restShift) return;
+    if (await ctx.restShift()) set({ stage: "plan", shift: st.shiftNo || 1, options: null, location: null, found: 0, lastNarration: "You rest a Shift. Where now?", leadHint: null });
+  }
   function nextShift() {
     ctx.endShift();
     set({ stage: "plan", shift: st.shiftNo || 1, options: null, location: null, found: 0, lastNarration: null, leadHint: null });
@@ -716,10 +758,13 @@ export function renderPlayPanel(root, ctx) {
       });
     } else {
       leadDrop(s);
+      const lost = Math.abs(ppReal);
+      const kept = (p.clues || []).filter((c) => c.suspectId === s.id || c.suspectName === s.name).length;
       set({
-        stage: "here",
+        stage: p.location ? "here" : "plan",
         suspects: (p.suspects || []).slice(1),
-        lastNarration: `You were wrong about ${s.name}. It cost you ${Math.abs(ppReal)} Promotion Points, and the real answer is still out there.`,
+        lastNarration: `You were wrong about ${s.name} — they are cleared. ${lost ? `It cost you ${lost} Promotion Point${lost === 1 ? "" : "s"}.` : "You had no Promotion Points left to lose."}`
+          + ` ${kept ? `Your ${kept} clue${kept === 1 ? "" : "s"} on them stay${kept === 1 ? "s" : ""} in the Notebook.` : "Your evidence stays in the Notebook."} The real answer is still out there.`,
       });
     }
   }

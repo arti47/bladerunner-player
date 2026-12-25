@@ -171,7 +171,7 @@ async function deal(u) {
   await u.tap("nav", { where: { to: "files" } }); await u.wait(250);
   await u.tap("new-detective"); await u.waitFor("wizard-deal", null, 4000);
   await u.tap("wizard-deal"); await u.wait(150);
-  await u.tap("wizard-create"); await u.waitFor("sheet-vitals", null, 4000); await u.wait(150);
+  await u.tap("wizard-create"); await u.wait(500); if (!(await u.read("sheet-vitals"))) { await u.tap("nav", { where: { to: "detective" } }); } await u.waitFor("sheet-vitals", null, 4000); await u.wait(150);
   return sheet(u);
 }
 const random = [
@@ -222,7 +222,7 @@ module.exports = {
     await u.wait(300);
     await u.tap("just-play"); await u.waitFor("wizard-deal", null, 4000);
     await u.tap("wizard-deal"); await u.wait(150);
-    await u.tap("wizard-create"); await u.waitFor("sheet-vitals", null, 4000); await u.wait(200);
+    await u.tap("wizard-create"); await u.wait(500); if (!(await u.read("sheet-vitals"))) { await u.tap("nav", { where: { to: "detective" } }); } await u.waitFor("sheet-vitals", null, 4000); await u.wait(200);
   },
   dice, cases, random, data,
 };

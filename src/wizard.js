@@ -528,6 +528,14 @@ function finish() {
   dropDraft();
   showToast(`${saved.name} created — Promotion ${promotion}, Chinyen ${chinyen}.`, { kind: "info", timeout: 4200 });
   // Land on the thing you just made, not back at Home.  [reachability R7]
+  // Started from "Just start playing"? Then the case is what was promised.
+  let then = null;
+  try { then = localStorage.getItem("brp:wizard.then"); localStorage.removeItem("brp:wizard.then"); } catch {}
+  if (then === "play" && Settings.solo()) {
+    try { const st = JSON.parse(localStorage.getItem("brp:solo") || "{}"); st.panel = "play"; localStorage.setItem("brp:solo", JSON.stringify(st)); } catch {}
+    navigate("solo");
+    return;
+  }
   navigate("sheet");
 }
 

@@ -6,7 +6,7 @@ import { el, clear, titleCase, rollDie, uid, icon } from "./core.js";
 import { emblem, natureMark, portraitPlaceholder, badgeNumber, barcode, vitalWave, dieShape, levelMeter, weaponArt, emptyScene } from "./art.js";
 import * as D from "../data.js";
 import * as R from "./rules.js";
-import { maxHealth, maxResolve, reclampVitals, isBrokenByDamage, isBrokenByStress, downtimeLimitFor, applyInvestigationShift, applyDowntimeShift } from "./derived.js";
+import { maxHealth, maxResolve, reclampVitals, isBrokenByDamage, isBrokenByStress, downtimeLimitFor, applyInvestigationShift, applyDowntimeShift, downtimeText } from "./derived.js";
 import { Store, RollLog, advanceSoloShift } from "./store.js";
 import { showToast, confirmModal, promptModal, modal, sectionTitle, rollLogCard, guidanceChip, undoToast, howNote, placeHow, termLegend, termify } from "./ui.js";
 import { navigate } from "./router.js";
@@ -674,7 +674,7 @@ function flavorField(label, value, onSave, big = false) {
 // one-way door in the middle of the loop.  [solo-flow audit]
 function backToSolo() {
   return el("div", { class: "solo-return" },
-    el("button", { class: "btn btn--sm btn--ghost", onClick: () => navigate("solo") }, "← Back to the solo case"));
+    el("button", { class: "btn btn--sm btn--ghost", onClick: () => navigate("solo") }, "← Go to the case"));
 }
 
 // ---- Danger zone ----------------------------------------------------------
@@ -864,8 +864,8 @@ const downtimeLimit = (ch) => downtimeLimitFor(ch);   // §3.8 transitions live 
 function downtimeShift(ch, commit, care, rerender) {
   let r;
   commit((c) => { r = applyDowntimeShift(c, care); });
-  advanceSoloShift(ch, `Downtime on the sheet — +${r.health} Health, +${r.resolve} Resolve`);
-  showToast(`Downtime Shift: +${r.health} Health, +${r.resolve} Resolve.`);
+  advanceSoloShift(ch, `Downtime on the sheet — ${downtimeText(r).replace(/^Downtime Shift: /, "")}`);
+  showToast(downtimeText(r));
   promptShiftSaves(ch, commit, rerender);
 }
 // A lethal, unstabilized critical injury owes a save every Shift (§3.7). Nothing

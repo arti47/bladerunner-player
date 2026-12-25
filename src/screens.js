@@ -50,7 +50,9 @@ export function renderHome(mount) {
 // The whole cold start in one press: Solo Mode on, a detective, then play.
 function justPlay() {
   if (!Settings.solo()) Settings.set("solo", true);
-  if (!Store.getActive()) { showToast("Deal yourself a detective — then the case begins."); navigate("wizard"); return; }
+  // Creating the detective then lands on the case, as the button promised.
+  // [understanding check, 2026-12-25]
+  if (!Store.getActive()) { try { localStorage.setItem("brp:wizard.then", "play"); } catch {} showToast("Deal yourself a detective — then the case begins."); navigate("wizard"); return; }
   try { const st = JSON.parse(localStorage.getItem("brp:solo") || "{}"); st.panel = "play"; localStorage.setItem("brp:solo", JSON.stringify(st)); } catch {}
   navigate("solo");
 }
@@ -165,7 +167,13 @@ function caseFileList() {
         el("span", { class: "pip" }, `${f.shifts} Shift${f.shifts === 1 ? "" : "s"}`),
         el("span", { class: "pip" }, icon("badge"), `${f.pp >= 0 ? "+" : ""}${f.pp} PP`),
         el("span", { class: "pip" }, icon("hand"), `${f.humanity >= 0 ? "+" : ""}${f.humanity} Humanity`),
-        f.character ? el("span", { class: "pip" }, f.character) : null)));
+        f.character ? el("span", { class: "pip" }, f.character) : null),
+      // Open a filed case to read it back. [understanding check, 2026-12-25]
+      el("details", { class: "files__read", "data-bot": "case-file-read" },
+        el("summary", { class: "btn btn--sm btn--ghost" }, "Read the case"),
+        f.outcome ? el("p", {}, el("strong", {}, "How it ended: "), f.outcome) : null,
+        f.notes ? el("div", { class: "files__notes" }, ...String(f.notes).split("\n").filter((l) => l.trim()).map((l) => el("p", { class: /^===/.test(l) ? "files__notes-head" : "" }, l.replace(/^=+\s*|\s*=+$/g, ""))))
+          : el("p", { class: "muted small" }, "The notes were not kept for cases closed before this version."))));
   }
   return list;
 }

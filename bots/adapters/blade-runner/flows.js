@@ -27,8 +27,10 @@ async function dealDetective(ctx, bot) {
   await wait(ctx, 200);
   if (!(await ctx.need(bot, "wizard-create", null, "Wizard:"))) return false;
   await wait(ctx, 400);
+  // From the cold open the app lands on the case (the button's promise); from Files, on the sheet.
+  if (!(await ctx.screen.read("sheet-vitals")) && (await ctx.screen.read("play-card"))) { await ctx.screen.tap("nav", { where: { to: "detective" } }); await wait(ctx, 400); }
   const v = await ctx.screen.read("sheet-vitals");
-  if (!v) { await ctx.find("stall", "Creating a Blade Runner did not land on their sheet", "", bot); return false; }
+  if (!v) { await ctx.find("stall", "Creating a Blade Runner landed on neither their sheet nor the case", "", bot); return false; }
   bot.mem.heroName = v.name;
   ctx.log(bot, `became ${v.name} (${v.nature})`);
   await readSheet(ctx, bot);

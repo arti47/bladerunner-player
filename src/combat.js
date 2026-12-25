@@ -53,10 +53,11 @@ export function renderCombat(mount) {
   syncPcs(state);
   clear(mount);
   const commit = (mutate) => { mutate(state); Combat.save(state); renderCombat(mount); };
+  if (askAdversary) { askAdversary = false; requestAnimationFrame(() => addNpc(commit)); }
   const wrap = el("section", { class: "screen" }, el("h1", { class: "screen__title" }, "Combat Tracker"));
   // The way back to the solo loop, which sent you here.  [solo-flow audit]
   if (Settings.solo()) wrap.append(el("div", { class: "solo-return" },
-    el("button", { class: "btn btn--sm btn--ghost", onClick: () => navigate("solo") }, "← Back to the solo case")));
+    el("button", { class: "btn btn--sm btn--ghost", onClick: () => navigate("solo") }, "← Go to the case")));
 
   // ---- top controls -------------------------------------------------------
   const controls = el("div", { class: "card" });
@@ -125,7 +126,14 @@ export function renderCombat(mount) {
         canHit ? el("span", { class: "fight-token__aim", "aria-hidden": "true" }, "🎯") : null));
     }
     wrap.append(strip);
-    if (actor) wrap.append(el("p", { class: "muted small fight-stage__tip" }, `${actor.name} is acting — tap someone to attack them.`));
+    // On an enemy's turn, say who rolls for them: in solo play it is you, and
+    // Next turn skips their attack. [understanding check, 2026-12-25]
+    if (actor && actor.kind === "npc") {
+      const prey = ordered.find((x) => x.kind === "pc" && x.id !== actor.id) || ordered.find((x) => x.id !== actor.id);
+      wrap.append(el("p", { class: "fight-stage__tip fight-stage__tip--npc", "data-bot": "fight-tip" },
+        prey ? `You play ${actor.name} too. To have ${actor.name} attack ${prey.name}, tap ${prey.name} — or press Next turn if ${actor.name} holds back.`
+          : `You play ${actor.name} too. Tap someone for ${actor.name} to attack — or press Next turn if ${actor.name} holds back.`));
+    } else if (actor) wrap.append(el("p", { class: "muted small fight-stage__tip", "data-bot": "fight-tip" }, `${actor.name} is acting — tap someone to attack them.`));
   }
   for (const c of ordered) {
     // Compact rows: while setting up, everyone is open; in a fight, the one
@@ -137,8 +145,11 @@ export function renderCombat(mount) {
     list.append(combatantCard(c, c.id === activeId, commit, open, turnChanged && c.id === activeId));
   }
   wrap.append(list);
+  const npcActing = state.active && ordered.length > 1 ? ordered.find((x) => x.id === activeId && x.kind === "npc") : null;
   if (state.active) wrap.append(el("div", { class: "next-bar" },
-    el("button", { class: "btn btn--primary", "data-bot": "combat-next", onClick: () => nextTurn(commit) }, "Next turn ›")));
+    el("button", { class: "btn btn--primary", "data-bot": "combat-next", onClick: () => nextTurn(commit) },
+      // On an enemy's turn the big button says what it does to them. [understanding check]
+      npcActing ? `Next turn — ${npcActing.name} holds back ›` : "Next turn ›")));
   if (turnChanged) requestAnimationFrame(() => list.querySelector(".combatant--turn")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   wrap.append(renderChaseCard(() => renderCombat(mount)));
   wrap.append(howCard());
@@ -323,6 +334,20 @@ export function nextTurn(commit) {
 }
 
 // ---- adding combatants ----------------------------------------------------
+// Guided play's "Fight it out": the active detective is put in the fight and the
+// tracker opens on the adversary picker. [understanding check, 2026-12-25]
+let askAdversary = false;
+export function prepareFight() {
+  const pc = Store.getActive();
+  if (pc) {
+    const s = Combat.get();
+    if (!s.combatants.some((c) => c.charId === pc.id)) {
+      s.combatants.push({ id: uid(), charId: pc.id, kind: "pc", name: pc.name, nature: pc.nature, health: pc.state.health, maxHealth: maxHealth(pc), card: null });
+      Combat.save(s);
+    }
+  }
+  askAdversary = true;
+}
 function addActivePc(commit) {
   const pc = Store.getActive();
   if (!pc) { showToast("No active character — create one first.", { kind: "warn" }); return; }

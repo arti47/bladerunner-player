@@ -2251,6 +2251,15 @@ body:has(.panel--play) .fab { display: none; }
 .fight-token:hover .fight-token__aim, .fight-token:focus-visible .fight-token__aim { opacity: 1; }
 @media (hover: none) { .fight-token__aim { opacity: .8; } }
 .fight-stage__tip { margin: 0 0 var(--sp-2); }
+.fight-stage__tip--npc { color: var(--text); font-weight: 600; border-left: 3px solid var(--cyan); padding-left: var(--sp-2); }
+/* A filed case read back (understanding check, 2026-12-25) */
+.files__read { margin-top: var(--sp-2); }
+.files__read > summary { list-style: none; display: inline-flex; }
+.files__read > summary::-webkit-details-marker { display: none; }
+.files__read[open] > summary { margin-bottom: var(--sp-2); }
+.files__notes { border-left: 2px solid var(--line-strong); padding-left: var(--sp-3); }
+.files__notes p { margin: 0 0 var(--sp-1); overflow-wrap: anywhere; }
+.files__notes-head { font-weight: 600; margin-top: var(--sp-2) !important; }
 
 /* ---- The dice moment: a roll's result fills a phone screen ---------------------- */
 @media (max-width: 699px) {

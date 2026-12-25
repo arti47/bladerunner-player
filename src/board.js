@@ -146,7 +146,19 @@ export function rollSuspect() {
   const t = GM.CASE_MAIN_NPCS[rollDie(GM.CASE_MAIN_NPCS.length) - 1];
   const pick = (arr) => arr[rollDie(arr.length) - 1];
   const name = `${pick(t.firstName)} ${pick(t.lastName)}`;
-  return { name, detail: `${pick(t.occupation)} — ${trait} ${sphere}. ${nat.result}. ${skill.name} (${skill.dice}).` };
+  // Labelled parts, one job per person: two tables glued together read as two
+  // people. [understanding check, 2026-12-25]
+  const occ = pick(t.occupation);
+  const parts = { occ, trait, sphere, nature: natureWords(nat.result), skill: String(skill.name).replace(/\s*\(.*\)\s*$/, "") };
+  return { name, parts, detail: personDetail(parts) };
+}
+const natureWords = (r) => /ambig/i.test(r) ? "Human or Replicant — hard to tell" : r;
+// One line a beginner can read: what they do, what they are like, where they move.
+export function personDetail({ occ, quirk, trait, sphere, nature, skill }) {
+  const low = (x) => String(x || "").trim().replace(/^./, (c) => c.toLowerCase());
+  return [occ ? `Works as: ${occ}.` : null, quirk ? `Manner: ${low(quirk)}.` : null,
+    trait ? `Personality: ${low(trait)}.` : null, sphere ? `Moves in: ${low(sphere)}.` : null,
+    nature ? `${nature}.` : null, skill ? `Skill: ${low(skill)}.` : null].filter(Boolean).join(" ");
 }
 // Two words to interpret when you would rather write the box yourself.
 export function rollPrompt() {
