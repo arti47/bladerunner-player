@@ -235,6 +235,13 @@ export function renderSolo(mount, rerender) {
   };
   // One Downtime Shift, from Wrap or from ▶ Play: the character heals, the case
   // moves on a Shift, and the record says what really healed.
+  // Don't spend a Shift for nothing without saying so (quick test 2026-12-31, F12). Downtime at full still
+  // resets the Shifts since Downtime, so it is allowed — just asked first.
+  async function restAtFullOk(ch) {
+    if (ch.state.health < maxHealth(ch) || ch.state.resolve < maxResolve(ch)) return true;
+    return confirmModal(`${ch.name} is at full Health and Resolve, so resting heals nothing. It still resets the Shifts since Downtime (${ch.state.shiftsSinceDowntime || 0}/${downtimeLimitFor(ch)}). Rest anyway?`,
+      { title: "Rest a Shift (Downtime)", okLabel: "Rest anyway", cancelLabel: "Not now" });
+  }
   function takeDowntime(ch, care) {
     const r = applyDowntimeShift(ch, care);
     Store.save(ch);
@@ -1106,6 +1113,7 @@ export function renderSolo(mount, rerender) {
       // Rest from the case itself (the Wrap tab's "Take Downtime instead").
       restShift: async () => {
         const ch = Store.getActive(); if (!ch) return false;
+        if (!(await restAtFullOk(ch))) return false;
         const care = await confirmModal("Spend this Downtime under medical care (or with a MedChecker)?", { title: "Rest a Shift (Downtime)", okLabel: "With care", cancelLabel: "On your own" });
         takeDowntime(ch, care); return true;
       },
@@ -1232,6 +1240,7 @@ export function renderSolo(mount, rerender) {
       }, "roll"),
       btn("\u{1F6CC} Take Downtime instead", async () => {
         if (!ch) { showToast("No active character.", { kind: "warn" }); return; }
+        if (!(await restAtFullOk(ch))) return;
         const care = await confirmModal("Spend this Downtime under medical care (or with a MedChecker)?", { title: "Downtime Shift", okLabel: "With care", cancelLabel: "On your own" });
         takeDowntime(ch, care);
       }, "ghost")));

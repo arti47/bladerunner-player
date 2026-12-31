@@ -83,6 +83,9 @@ const screens = [
     await u.eval(() => { const s = JSON.parse(localStorage.getItem("brp:combat")); const t = s.combatants.find((c) => c.kind === "npc"); t.health = 0; s.turnIndex = s.combatants.slice().sort((a, b) => a.card - b.card).findIndex((c) => c.id === t.id); localStorage.setItem("brp:combat", JSON.stringify(s)); });
     await nav(u, "detective"); await u.tap("nav", { where: { to: "menu" } }); await wait(u, 300); await u.tap("menu-item", { where: { to: "combat" } }); await wait(u, 500);
   } },
+  { name: "play-after-person", open: async (u) => { await inside(u); await search(u, HIGH, "manipulation"); } },
+  { name: "play-clue-with-suspect", open: async (u) => { await found(u, 1); await search(u, HIGH, "observation"); } },
+  { name: "play-baseline-due", open: async (u) => { await openCase(u); await u.eval(async () => { const { Store } = await import("/src/store.js"); const c = Store.getActive(); c.nature = "replicant"; c.state.promotionPoints = 0; Store.save(c); }); await nav(u, "detective"); await nav(u, "case"); } },
   { name: "dead-detective", open: async (u) => {
     await u.eval(() => { const m = JSON.parse(localStorage.getItem("brp:characters") || "{}"), id = localStorage.getItem("brp:active") || Object.keys(m)[0];
       if (m[id]) { m[id].state.dead = true; m[id].state.health = 0; localStorage.setItem("brp:characters", JSON.stringify(m)); } });
@@ -133,6 +136,9 @@ const TRUTH = {
   "play-broken": "Your detective is at 0 Health (Broken) and can't act or roll. Choose 'Get First Aid' (someone else's Medical Aid, on the detective's sheet) or 'Rest a Shift alone' (+1 Health).",
   "play-awards": "The case is solved. Tick anything on the lists that happened during the case (Humanity, Promotion gained or lost) — or nothing — then press the button to add them and file the case.",
   "fight-enemy-down": "The Street Thug, the only enemy, is down (0 Health): the fight is over. Press 'End combat' (or Next turn to keep going).",
+  "play-after-person": "The search worked and turned up a person. Optionally write how they're mixed up in it, then 'Write it down and carry on' (they become a suspect you can accuse) — or 'Just a witness — not a suspect'. A Critical Success roll may be offered on a strong result.",
+  "play-clue-with-suspect": "The search found a clue. The 'This clue counts against' list says which suspect it strengthens (change it if you like, or 'No one'), then 'Write it down and carry on'.",
+  "play-baseline-due": "Choose where to go next (a place on the map or a card). The card also warns that a Baseline Test is due (a Replicant at 0 Promotion Points) and offers 'Take the Baseline Test', which opens the sheet.",
   "dead-detective": "Your detective has died. That detective can't play any more: make a new Blade Runner (or switch to another one).",
 };
 

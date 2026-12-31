@@ -361,15 +361,15 @@ Found by the game-tester quick test, 2026-12-31 (`docs/TEST-REPORT-2026-12-31.md
 |---|---|---|---|
 | 1 | End states stop play: a detective at 0 Health could still search, roll and push in the guided case; a Broken enemy was told to attack | A Broken card (First Aid or a Shift alone) in place of the searches; a downed side's turn says it can't act, and End combat becomes the main button when a side is all down | ✅ brp-v97 |
 | 2 | Keep the action where the hand is: the Tools button fell off the play bar at 390 px once a Notebook button was added | The compact bar runs to 719 px; the meters give way to their numbers; the Notebook is an icon | ✅ brp-v97 |
-| 3 | Owed things stay visible: filing a case skipped the Humanity award; "Baseline Test due" showed only in the toolbox | An awards card before filing (✅ brp-v97); the Baseline reminder in play is still open | ⏳ (part) |
-| 4 | Don't lose the user's work: a filed case kept only the last 4,000 characters of its notes; a Notebook line was lost on reload | The file keeps the start and the end, cut marked (✅ brp-v97); the Notebook draft is still open | ⏳ (part) |
-| 5 | Help with a blank box: the arrival box had no idea button | — | ⏳ |
-| 6 | Don't spend a limited resource for nothing: resting at full spent a Shift with no warning | — | ⏳ |
+| 3 | Owed things stay visible: filing a case skipped the Humanity award; "Baseline Test due" showed only in the toolbox | An awards card before filing (brp-v97); the Baseline Test explained on the map card with a button to take it (brp-v98) | ✅ brp-v98 |
+| 4 | Don't lose the user's work: a filed case kept only the last 4,000 characters of its notes; a Notebook line was lost on reload | The file keeps the start and the end, cut marked (brp-v97); the Notebook line is kept as typed (brp-v98) | ✅ brp-v98 |
+| 5 | Help with a blank box: the arrival box had no idea button | *Give me an idea* on the arrival card | ✅ brp-v98 |
+| 6 | Don't spend a limited resource for nothing: resting at full spent a Shift with no warning | *Rest anyway?* first, saying it heals nothing but resets the Shift count | ✅ brp-v98 |
 | 7 | One name per thing: Menu "Rules" / "Settings" / "How to play" vs screens "Rules Library" / "Settings & About" / "How to Play" | — | ⏳ |
 | 8 | Say what a number is: the play bar's "S 1 · D6" is unexplained at a glance (tap explains it) | — | ⏳ |
 | 9 | Ask the level, then check it later: Rookie/Veteran is never asked again | — | ⏳ |
 | 10 | Real phone before release: no real-phone checklist | — | ⏳ |
-| 11 | New pattern candidate — *say where a result goes*: a new clue counted against the newest person met, and the find card didn't say so | — | ⏳ |
+| 11 | New pattern candidate — *say where a result goes*: a new clue counted against the newest person met, and the find card didn't say so | "This clue counts against: [name ▾]" on the card; a person can be just a witness | ✅ brp-v98 |
 
 ### How the problems were found (method worth reusing)
 1. **Coach a real person through one whole game**, one step per message, from a fresh start. Their own words ("huh?", "very strange…") point at the problems. Write each one down at once.

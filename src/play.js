@@ -232,12 +232,15 @@ export function renderPlayPanel(root, ctx) {
         const yours = String(st.scratchpad || "").split("\n").map((l) => l.trim()).filter((l) => l.startsWith("✎")).slice(-5);
         body.append(head("In your words"));
         for (const l of yours) body.append(el("p", { class: "nb__mine" }, l.replace(/^✎\s*/, "")));
-        const ta = el("textarea", { id: "nb-line", class: "input", rows: "2", placeholder: "A thought, a hunch, what you'll do next…" });
+        // Kept as typed, so a reload or a closed sheet loses nothing (quick test 2026-12-31, F10).
+        const ta = el("textarea", { id: "nb-line", class: "input", rows: "2", placeholder: "A thought, a hunch, what you'll do next…",
+          onInput: (e) => { p.nbDraft = e.target.value; save(); } });
+        ta.value = p.nbDraft || "";
         body.append(el("label", { class: "visually-hidden", for: "nb-line" }, "Write a line in the case notes"), ta,
           el("div", { class: "btn-row modal__actions" },
             (() => { const b = btn("Close — back to the case", close, "ghost"); b.dataset.bot = "notebook-close"; return b; })(),
             btn("Open the full notes", go(() => { st.panel = "notes"; save(); rerender(); }), "ghost"),
-            btn("✎ Add the line", () => { const v = ta.value.trim(); if (!v) { ta.focus(); return; } close(); say(`✎ ${v}`); showToast("Written in your notes."); }, "primary")));
+            btn("✎ Add the line", () => { const v = ta.value.trim(); if (!v) { ta.focus(); return; } p.nbDraft = ""; save(); close(); say(`✎ ${v}`); showToast("Written in your notes."); }, "primary")));
       },
     });
   }
@@ -296,6 +299,12 @@ export function renderPlayPanel(root, ctx) {
   if (isBrokenByDamage(ch) && (stage === "plan" || stage === "here")) { broken(); return; }
   ({ plan, travel, here, result, accuse, solved, briefed, awards }[stage] || plan)();
 
+  // Baseline Test due (data.js BASELINE_TEST.triggersAtZeroPromotion) — shown where play happens. [F8]
+  function baselineDue() { return D.BASELINE_TEST.triggersAtZeroPromotion && ch.nature === "replicant" && (ch.state.promotionPoints || 0) <= 0; }
+  function sheetRecord(msg) {
+    try { const k = "brp:sheet", v = JSON.parse(localStorage.getItem(k) || "{}"); v.page = "record"; localStorage.setItem(k, JSON.stringify(v)); } catch {}
+    showToast(msg); navigate("sheet");
+  }
   // At 0 Health: nothing to search or push — someone else's First Aid, or a Shift alone.
   function broken() {
     ask({
@@ -305,11 +314,7 @@ export function renderPlayPanel(root, ctx) {
       art: bigScene("clinic", ch.name),
       prose: [`At 0 Health you can't act or roll. Someone else must roll Medical Aid for you — a partner, or someone you meet (the app rolls for them); each success heals 1 Health, and if it fails you stay down. Or rest a Shift alone and get back ${D.RECOVERY.brokenAloneHealPerShift} Health. Above 0 you can act again.`],
       choices: [
-        ["♥ Get First Aid — someone rolls Medical Aid for you", () => {
-          try { const k = "brp:sheet", v = JSON.parse(localStorage.getItem(k) || "{}"); v.page = "record"; localStorage.setItem(k, JSON.stringify(v)); } catch {}
-          showToast("Press First Aid under Rest & Recovery.");
-          navigate("sheet");
-        }, null, null, "broken-aid"],
+        ["♥ Get First Aid — someone rolls Medical Aid for you", () => sheetRecord("Press First Aid under Rest & Recovery."), null, null, "broken-aid"],
         [`🛌 Rest a Shift alone (+${D.RECOVERY.brokenAloneHealPerShift} Health)`, () => { nextShift(); }, null, null, "broken-rest"],
       ],
     });
@@ -323,8 +328,9 @@ export function renderPlayPanel(root, ctx) {
       eyebrow: `Shift ${st.shiftNo || 1}`,
       title: "Where do you go?",
       art: cityMap({ options: opts, visited: p.visited || [], here: p.lastPlace || null, seed: caseSeed(), onPick: goTo }),
-      tip: hint("travel", "Each trip uses up a Shift — half a day — and rolls the Countdown: the longer you go without trouble, the likelier it finds you.", moment("plan")),
+      tip: hint("travel", `Each trip uses up a Shift — one of the day's ${D.SHIFTS_PER_DAY} — and rolls the Countdown: the longer you go without trouble, the likelier it finds you.`, moment("plan")),
       prose: [p.lastNarration || null,
+        baselineDue() ? `Your detective is a Replicant at 0 Promotion Points, so a Baseline Test is due: an Insight roll on your sheet (Record ▸ Advancement). Pass: ${D.BASELINE_TEST.onSuccess.replace(/\.$/, "").toLowerCase()}. Fail: ${D.BASELINE_TEST.onFail.replace(/\.$/, "").toLowerCase()}. You can still travel; this reminder stays until you take it.` : null,
         p.lastMine ? raw(`You wrote: “${p.lastMine}”`) : null,
         // After Shift 1 you are following something, so stop telling the player
         // there is no wrong answer. [playtest journal, finding 9]
@@ -336,6 +342,7 @@ export function renderPlayPanel(root, ctx) {
       choices: [
         ...opts.map((o) => [`📍 ${o}`, () => goTo(o), "dest", o, "go"]),
         ["✎ Somewhere else", askPlace, "sm ghost", null, "go-elsewhere"],
+        baselineDue() ? ["⚠ Take the Baseline Test", () => sheetRecord("Press Baseline Test under Advancement."), "sm ghost", null, "baseline"] : null,
         // Resting lives in the case too, not only under Tools ▸ Wrap. [understanding check]
         ["🛌 Rest a Shift (Downtime)", restHere, "sm ghost", null, "rest"],
         ["✦ Give me an idea", () => idea("locations"), "sm ghost", null, "idea"],
@@ -363,7 +370,10 @@ export function renderPlayPanel(root, ctx) {
         ["✎ Write what happens, then go in →", () => meet("write"), null, null, "go-in"],
         ["⚔ If it turns into a fight", () => meet("fight"), "sm ghost", null, "event-fight"],
         ["🏃 If it turns into a chase", () => meet("chase"), "sm ghost", null, "event-chase"],
-      ] : [["Go in →", () => { const v = takeDraft(); if (v) say(`✎ ${v}`); set({ stage: "here", event: null, lastMine: v || p.lastMine || null }); }, null, null, "go-in"]],
+        ["✦ Give me an idea", () => idea("events"), "sm ghost", null, "idea"],
+      ] : [["Go in →", () => { const v = takeDraft(); if (v) say(`✎ ${v}`); set({ stage: "here", event: null, lastMine: v || p.lastMine || null }); }, null, null, "go-in"],
+        // Help with the blank box (quick test 2026-12-31, F11).
+        ["✦ Give me an idea", () => idea("locations"), "sm ghost", null, "idea"]],
     });
   }
 
@@ -416,12 +426,20 @@ export function renderPlayPanel(root, ctx) {
       bot: { ok: r.ok ? 1 : 0, skill: r.key, attr: findSkill(r.key).attr, pushed: r.pushed ? 1 : 0, canpush: r.canPush ? 1 : 0,
         finds: r.finds, mods: (r.roll?.notes || []).length, banes: r.banes ?? null },
       tip: !r.ok && r.canPush ? hint("push", `Push = roll again. Every ${D.PUSH_BANE_FACE} you are left with hurts: Health for physical skills, Resolve for mental ones.`, moment("push")) : r.ok && r.finds === "person" ? hint("suspect", "Every clue you find from now on makes this hunch stronger. When you're sure, accuse them.", "first") : null,
-      prose: [raw(r.prose), r.detail, r.stateNote ? `Your condition counted: ${r.stateNote}.` : null],
+      prose: [raw(r.prose), r.detail, r.stateNote ? `Your condition counted: ${r.stateNote}.` : null,
+        r.crit ? raw(`Critical success — ${r.crit.name}: ${r.crit.text} ${r.crit.bonus || ""}`) : null,
+        r.ok && !r.crit && successCount(r) >= 2 ? "Two or more successes is a critical: press Roll your critical bonus first, then write it down." : null],
+      extra: r.ok && r.finds === "clue" ? clueTarget(r) : null,
       write: r.ok ? (r.finds === "person"
         ? { label: "How are they mixed up in this?", placeholder: "Their angle, what they're hiding…" }
         : { label: "What does it mean?", placeholder: "What it tells you, who it points at…" }) : null,
       choices: [
+        // Two or more successes outside combat: the Solo Mode Critical Success table (data-solo.js CRITICAL_SUCCESS),
+        // offered first, where the line above says to roll it. [F9]
+        r.ok && !r.crit && successCount(r) >= 2 ? [`🎲 Roll your critical bonus (D${S.CRITICAL_SUCCESS.length})`, () => rollCrit(r), "dest", null, "crit"] : null,
         r.ok ? ["✓ Write it down and carry on", keepResult, null, null, "keep"] : null,
+        // A person you meet need not be a suspect (quick test 2026-12-31, F6).
+        r.ok && r.finds === "person" ? ["Just a witness — not a suspect", keepWitness, "sm ghost", null, "witness"] : null,
         // The Board's own economy was unreachable from the default panel: only
         // Scene-tab and sheet rolls offered a check. [playtest journal, finding 1]
         r.ok && !p.earned && H.DISCOVERY_SKILLS.includes(r.key)
@@ -759,6 +777,29 @@ export function renderPlayPanel(root, ctx) {
 
   // Keeping a result: it goes in the notes, and a person becomes a suspect whose
   // hunch strengthens with every clue you find afterwards.
+  function successCount(r) { return (r.roll?.faces || []).reduce((n, f) => n + successesFor(f), 0); }
+  function rollCrit(r) {
+    const face = rollDie(S.CRITICAL_SUCCESS.length), crit = S.CRITICAL_SUCCESS[face - 1];
+    log(`Critical Success — ${crit.name}`, `D${S.CRITICAL_SUCCESS.length}→${face} · ${crit.name}`);
+    say(`• Critical success: ${crit.name} — ${crit.text}${crit.bonus ? ` ${crit.bonus}` : ""}`);
+    set({ pending: { ...(p.pending || r), crit } });   // the current result: keep a target chosen since
+  }
+  // "This counts against: …" on a clue's card; the default is whoever new clues point at.
+  function clueTarget(r) {
+    const sus = p.suspects || [];
+    if (!sus.length) return el("p", { class: "muted small play__target" }, "No one is a suspect yet, so this clue counts against no one. Clues found after you meet someone count against them.");
+    const sel = el("select", { id: "play-target", class: "input roll-select", "data-bot": "clue-target",
+      onChange: (e) => { p.pending = { ...(p.pending || r), target: e.target.value }; save(); } },
+      ...sus.map((x) => el("option", { value: x.id, selected: (r.target || sus[0].id) === x.id ? "" : null }, `${x.name} (${x.die} hunch)`)),
+      el("option", { value: "none", selected: r.target === "none" ? "" : null }, "No one"));
+    return el("div", { class: "play__target" }, el("label", { for: "play-target" }, "This clue counts against:"), sel);
+  }
+  function keepWitness() {
+    const r = p.pending;
+    const mine = takeDraft();
+    say(`• Witness: ${r.finding.name} — ${r.finding.detail}${mineLine(mine)}`);
+    set({ stage: "here", pending: null, found: (p.found || 0) + 1, lastNarration: `${r.finding.name} is a witness, not a suspect.`, lastMine: mine || p.lastMine || null });
+  }
   function keepResult() {
     const r = p.pending;
     const suspects = [...(p.suspects || [])];
@@ -773,14 +814,16 @@ export function renderPlayPanel(root, ctx) {
       leadSync(s);
       say(`• Someone involved: ${r.finding.name} — ${r.finding.detail}${mineLine(mine)}`);
     } else {
-      say(`• Clue: ${r.finding.name} — ${r.finding.detail}${suspects[0] ? ` (points at ${suspects[0].name})` : ""}${mineLine(mine)}`);
-      clues.push({ name: r.finding.name, detail: r.finding.detail, mine: mine || null, suspectId: suspects[0]?.id || null, suspectName: suspects[0]?.name || null });
-      // Evidence points at whoever you are currently looking at, and a hypothesis
-      // strengthens one step per piece of evidence. [Solo Mode: Hypotheses]
-      boardAdd("clue", r.finding.name, boxDetail, suspects[0]?.boxId || null);
-      if (suspects[0]) {
-        suspects[0] = { ...suspects[0], clues: suspects[0].clues + 1, die: upgrade(suspects[0].die) };
-        leadSync(suspects[0]);
+      // Evidence points at the suspect the player chose on the card (default: whoever new clues point at),
+      // and a hypothesis strengthens one step per piece of evidence. [Solo Mode: Hypotheses]
+      const ti = r.target === "none" ? -1 : Math.max(0, suspects.findIndex((x) => x.id === r.target));
+      const t = ti >= 0 ? suspects[ti] : null;
+      say(`• Clue: ${r.finding.name} — ${r.finding.detail}${t ? ` (points at ${t.name})` : ""}${mineLine(mine)}`);
+      clues.push({ name: r.finding.name, detail: r.finding.detail, mine: mine || null, suspectId: t?.id || null, suspectName: t?.name || null });
+      boardAdd("clue", r.finding.name, boxDetail, t?.boxId || null);
+      if (t) {
+        suspects[ti] = { ...t, clues: t.clues + 1, die: upgrade(t.die) };
+        leadSync(suspects[ti]);
       }
     }
     set({ stage: "here", pending: null, suspects, clues, found: (p.found || 0) + 1, lastNarration: r.heading, lastMine: mine || p.lastMine || null });

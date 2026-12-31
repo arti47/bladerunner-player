@@ -2360,3 +2360,6 @@ body:has(.panel--play) .fab { display: none; }
 .play__award { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-1) 0; min-height: var(--tap); font-size: var(--fs-sm); color: var(--text); }
 .play__award input { margin-top: 3px; flex: none; }
 .next-bar--split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--sp-2); }
+/* ▶ Play: who a clue counts against (quick test 2026-12-31, F6) */
+.play__target { display: grid; gap: var(--sp-1); margin: var(--sp-2) 0; }
+.play__target label { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-sm); color: var(--cyan); }

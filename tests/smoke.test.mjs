@@ -5372,6 +5372,8 @@ test("understanding fixes: Next turn applies damage, enemy turn says you play th
   await seed({ panel: "play", caseOpen: open, shiftNo: 1, play: { caseNo: 1, stage: "plan", suspects: [], clues: [] } });
   await go("solo");
   await p.locator("[data-bot=play-choice][data-bot-act=rest]").click(); await p.waitForTimeout(300);
+  assert.match(await p.locator(".modal").innerText(), /full Health and Resolve, so resting heals nothing/, "resting at full asks first (2026-12-31)");
+  await p.locator(".modal [data-bot=dialog-ok]").click(); await p.waitForTimeout(300);
   await p.locator(".modal [data-bot=dialog-cancel]").click(); await p.waitForTimeout(400);
   assert.match(await p.locator("#toast-region").innerText(), /already at full Health and Resolve/, "no healing claimed at full vitals");
   assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("brp:solo")).shiftNo), 2, "resting moves the case a Shift");
@@ -5481,6 +5483,74 @@ test("quick-test fixes: Broken stops guided rolls, the play bar fits with a case
   assert.match(await p.locator(".next-bar .btn--primary").innerText(), /End combat/, "End combat is the amber button once the fight is over");
   assert.doesNotMatch(await p.locator("[data-bot=combat-next]").innerText(), /holds back/);
   assert.match(await p.locator("[data-bot=combat-next]").getAttribute("class"), /btn--ghost/, "Next turn steps back");
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
+
+// Quick test 2026-12-31: the seven Minor findings (F6–F12).
+test("quick-test minors: clue target and witness, Shift length, Baseline due in play, Critical Success, Notebook draft, arrival idea, rest-at-full warning", async (t) => {
+  if (unavailable) return t.skip(unavailable);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 820 } });
+  const p = await ctx.newPage();
+  await p.route("**", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+  const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(`${base}/index.html#home`, { waitUntil: "load" });
+  const seed = (solo, extra = {}) => p.evaluate(async ([solo, extra]) => {
+    localStorage.clear(); localStorage.setItem("brp:settings", JSON.stringify({ theme: "dark", solo: true })); localStorage.setItem("brp:hints", "{}");
+    const { Store } = await import("/src/store.js"); const { normalizeCharacter } = await import("/src/derived.js");
+    const c = normalizeCharacter({ name: "Elon Amancio", nature: extra.nature || "human", archetype: "enforcer", years: "rookie" });
+    if (extra.pp != null) c.state.promotionPoints = extra.pp;
+    const s = Store.save(c); Store.setActiveId(s.id);
+    localStorage.setItem("brp:solo", JSON.stringify(solo));
+  }, [solo, extra]);
+  const go = async () => { await p.goto(`${base}/index.html?${Math.random()}#solo`, { waitUntil: "load" }); await p.waitForTimeout(450); };
+  const open = { no: 1, title: "Low Tide", assignment: "Robbery", opened: Date.now() };
+  const two = [{ id: "s1", name: "Ana Bell", detail: "x", die: "D6", clues: 0 }, { id: "s2", name: "Cass Beck", detail: "x", die: "D6", clues: 0 }];
+  const card = () => p.locator("[data-bot=play-card]").innerText();
+
+  // F6: a clue's card says who it counts against, and the choice sticks.
+  await seed({ panel: "play", caseOpen: open, shiftNo: 1, play: { caseNo: 1, stage: "here", location: "Bar", found: 0, suspects: two, clues: [] } }); await go();
+  await p.evaluate(() => { Math.random = () => 0.999; });
+  await p.click("[data-bot=play-choice][data-bot-act=skill-observation]"); await p.waitForTimeout(600);
+  assert.match(await card(), /This clue counts against:/);
+  await p.selectOption("[data-bot=clue-target]", "s2"); await p.waitForTimeout(200);
+  // F9: a critical (2+ successes) offers the Critical Success table, rolled on the card.
+  assert.ok(await p.locator("[data-bot=play-choice][data-bot-act=crit]").count(), "Critical Success is offered on 2+ successes");
+  await p.click("[data-bot=play-choice][data-bot-act=crit]"); await p.waitForTimeout(400);
+  assert.match(await card(), /Critical success — /);
+  assert.equal(await p.locator("[data-bot=play-choice][data-bot-act=crit]").count(), 0, "once per result");
+  await p.click("[data-bot=play-choice][data-bot-act=keep]"); await p.waitForTimeout(400);
+  const pl = await p.evaluate(() => JSON.parse(localStorage.getItem("brp:solo")).play);
+  assert.equal(pl.clues[0].suspectId, "s2", "the clue went to the suspect chosen on the card");
+  assert.equal(pl.suspects.find((x) => x.id === "s2").clues, 1);
+  assert.equal(pl.suspects.find((x) => x.id === "s1").clues, 0);
+  // F6: a person can be kept as just a witness.
+  await p.evaluate(() => { Math.random = () => 0.999; });
+  await p.click("[data-bot=play-choice][data-bot-act=skill-manipulation]"); await p.waitForTimeout(600);
+  await p.click("[data-bot=play-choice][data-bot-act=witness]"); await p.waitForTimeout(400);
+  const pl2 = await p.evaluate(() => JSON.parse(localStorage.getItem("brp:solo")));
+  assert.equal(pl2.play.suspects.length, 2, "a witness does not become a suspect");
+  assert.match(pl2.scratchpad, /• Witness: /);
+
+  // F7 + F11: the travel hint names the Shifts in a day; arrival offers an idea.
+  await seed({ panel: "play", caseOpen: open, shiftNo: 1, play: { caseNo: 1, stage: "plan", suspects: [], clues: [] } }); await go();
+  assert.match(await card(), /one of the day's 4/);
+  assert.doesNotMatch(await card(), /half a day/);
+  await p.locator("[data-bot=play-choice][data-bot-act=go]").first().click(); await p.waitForTimeout(500);
+  assert.ok(await p.locator("[data-bot=play-choice][data-bot-act=idea]").count(), "the arrival card offers an idea");
+
+  // F8: a Replicant at 0 PP sees "Baseline Test due" where play happens.
+  await seed({ panel: "play", caseOpen: open, shiftNo: 1, play: { caseNo: 1, stage: "plan", suspects: [], clues: [] } }, { nature: "replicant", pp: 0 }); await go();
+  assert.match(await card(), /a Baseline Test is due: an Insight roll.*Pass: \+1 promotion point/s);
+  assert.ok(await p.locator("[data-bot=play-choice][data-bot-act=baseline]").count());
+
+  // F10: a Notebook line survives a reload.
+  await seed({ panel: "play", caseOpen: open, shiftNo: 1, play: { caseNo: 1, stage: "plan", suspects: [], clues: [] } }); await go();
+  await p.click("[data-bot=play-notebook]"); await p.waitForTimeout(300);
+  await p.fill("#nb-line", "the cook lied about the knife"); await p.waitForTimeout(200);
+  await go(); await p.click("[data-bot=play-notebook]"); await p.waitForTimeout(300);
+  assert.equal(await p.inputValue("#nb-line"), "the cook lied about the knife", "the draft came back");
+
   assert.deepEqual(errs, []);
   await ctx.close();
 });
