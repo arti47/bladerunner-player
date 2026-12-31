@@ -72,7 +72,7 @@ function coldOpen(chars) {
       el("details", { class: "cold__manual" },
         el("summary", {}, "I'd rather set it up myself"),
         el("ol", { class: "start__list" },
-          step(1, "Read the walkthrough", "How to Play", () => navigate("tutorial")),
+          step(1, "Read the walkthrough", "How to play", () => navigate("tutorial")),
           step(2, "Playing alone? Turn on Solo Mode", solo ? "Solo Mode is on" : "Turn on Solo Mode",
             () => { Settings.set("solo", !solo); showToast(solo ? "Solo Mode off." : "Solo Mode on."); navigate("home"); }, solo),
           step(3, "Create a Blade Runner", "Create a Blade Runner", () => navigate("wizard"))))));
@@ -251,7 +251,7 @@ export function renderRules(mount) {
   search.addEventListener("input", () => run(search.value));
   paintChips();
   paintDetail(null);
-  mount.append(screen("Rules Library",
+  mount.append(screen("Rules",
     el("div", { class: "rules__bar" }, el("div", { class: "rules__search" }, search, count), chipRow),
     el("div", { class: "rules-layout" }, results, detail)));
   run("");
@@ -352,7 +352,7 @@ export function renderSettings(mount) {
   const toggles = (g) => TOGGLES.filter((t) => t.group === g).map((t) =>
     toggleRow(t.label, t.desc, !!Settings.get(t.key), t.key, (on) => { Settings.set(t.key, on); showToast(`${t.label} ${on ? "on" : "off"}`); navigate(location.hash.slice(1) || "settings"); }));
   bindSyncRerender();
-  mount.append(screen("Settings & About",
+  mount.append(screen("Settings",
     group("Interface", list(...toggles("interface"))),
     group("Play modes", list(...toggles("modes"))),
     group("Appearance", list(themeControl(), textSizeControl(), ...toggles("appearance"))),
@@ -371,7 +371,7 @@ export function renderSettings(mount) {
           else showToast("You're on the latest version.");
         } }, "Check for updates")),
       el("div", { class: "card" },
-        el("div", { class: "card__title" }, "How to Play"),
+        el("div", { class: "card__title" }, "How to play"),
         el("button", { class: "btn btn--ghost", onClick: () => navigate("tutorial") }, "Open the tutorial →"),
         el("button", { class: "btn btn--ghost only-fine-pointer", onClick: openShortcuts }, "Keyboard shortcuts (?)")),
       el("div", { class: "about muted" },

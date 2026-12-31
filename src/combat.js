@@ -54,7 +54,7 @@ export function renderCombat(mount) {
   clear(mount);
   const commit = (mutate) => { mutate(state); Combat.save(state); renderCombat(mount); };
   if (askAdversary) { askAdversary = false; requestAnimationFrame(() => addNpc(commit)); }
-  const wrap = el("section", { class: "screen" }, el("h1", { class: "screen__title" }, "Combat Tracker"));
+  const wrap = el("section", { class: "screen" }, el("h1", { class: "screen__title" }, "Combat tracker"));
   // The way back to the solo loop, which sent you here.  [solo-flow audit]
   if (Settings.solo()) wrap.append(el("div", { class: "solo-return" },
     el("button", { class: "btn btn--sm btn--ghost", onClick: () => navigate("solo") }, "← Go to the case")));

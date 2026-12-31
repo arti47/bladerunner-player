@@ -4488,11 +4488,11 @@ test("round 4: toast and chase fit, FAB steps aside, Play crumbs, board tools, r
 
   // Palette: a pick is remembered under Recent.
   await p.keyboard.press("Control+k"); await p.waitForTimeout(200);
-  await p.fill(".modal .picker-search", "Rules Library");
+  await p.fill(".modal .picker-search", "Rules");
   await p.locator(".modal .palette__row:not([hidden])").first().click(); await p.waitForTimeout(300);
   await p.keyboard.press("Control+k"); await p.waitForTimeout(200);
   assert.equal(await p.$eval(".modal .palette__head", (h) => h.textContent), "Recent");
-  assert.match(await p.$eval(".modal .palette__row--recent", (r) => r.textContent), /Rules Library/);
+  assert.match(await p.$eval(".modal .palette__row--recent", (r) => r.textContent), /Rules/);
   assert.ok(await p.$(".modal .palette__row .palette__icon .i"), "rows carry icons");
   await p.keyboard.press("Escape");
 

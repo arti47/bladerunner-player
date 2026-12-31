@@ -365,7 +365,7 @@ Found by the game-tester quick test, 2026-12-31 (`docs/TEST-REPORT-2026-12-31.md
 | 4 | Don't lose the user's work: a filed case kept only the last 4,000 characters of its notes; a Notebook line was lost on reload | The file keeps the start and the end, cut marked (brp-v97); the Notebook line is kept as typed (brp-v98) | ✅ brp-v98 |
 | 5 | Help with a blank box: the arrival box had no idea button | *Give me an idea* on the arrival card | ✅ brp-v98 |
 | 6 | Don't spend a limited resource for nothing: resting at full spent a Shift with no warning | *Rest anyway?* first, saying it heals nothing but resets the Shift count | ✅ brp-v98 |
-| 7 | One name per thing: Menu "Rules" / "Settings" / "How to play" vs screens "Rules Library" / "Settings & About" / "How to Play" | — | ⏳ |
+| 7 | One name per thing: Menu "Rules" / "Settings" / "How to play" vs screens "Rules Library" / "Settings & About" / "How to Play" | Every screen, button and palette entry uses the Menu's name | ✅ brp-v99 |
 | 8 | Say what a number is: the play bar's "S 1 · D6" is unexplained at a glance (tap explains it) | — | ⏳ |
 | 9 | Ask the level, then check it later: Rookie/Veteran is never asked again | — | ⏳ |
 | 10 | Real phone before release: no real-phone checklist | — | ⏳ |

@@ -87,7 +87,7 @@ function openPalette() {
   if (document.querySelector(".modal-overlay")) return;
   const ch = Store.getActive();
   const go = [["Home", "home", "home"], ["Characters", "characters", "people"], ["Character sheet", "sheet", "person"], ["Combat tracker", "combat", "attack"],
-    ["Rules Library", "rules", "library"], ["How to Play", "tutorial", "book"], ["Settings", "settings", "settings"],
+    ["Rules", "rules", "library"], ["How to play", "tutorial", "book"], ["Settings", "settings", "settings"],
     Settings.gm() ? ["GM screen", "gm", "gm"] : null].filter(Boolean);
   const items = [];
   for (const [label, route, ic] of go) items.push({ id: `screen:${route}`, label, hint: "screen", ic, fn: () => navigate(route) });

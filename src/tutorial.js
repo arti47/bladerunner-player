@@ -32,7 +32,7 @@ export function renderTutorial(mount, rerender) {
   clear(mount);
   const panel = SEGMENTS.some((s) => s.key === readPanel()) ? readPanel() : "basics";
   const body = el("section", { class: "screen" },
-    el("h1", { class: "screen__title" }, "How to Play"),
+    el("h1", { class: "screen__title" }, "How to play"),
     el("p", { class: "muted" }, "Running a case with this app, step by step. The rules themselves live in the Rules Library — this is the procedure."),
     segmentNav({ segments: SEGMENTS, active: panel, onSelect: (k) => { writePanel(k); rerender(); } }),
   );
@@ -128,7 +128,7 @@ function panelSolo(host, rerender) {
       ["6. Turn up the heat", "The Countdown Event Check on the Shift tab is once per Shift, as you set off for a new location (never for Downtime). <b>Any success fires an event</b> — roll it, let it complicate the case, and reset the timer. No successes means no event, but the timer escalates and the next check is likelier to bite."],
       ["7. Trouble", "Fights and chases run in the Combat Tracker. Let NPC Tactics and NPC Chase Maneuvers decide what the opposition does — that's the point of solo play."],
       ["8. Close the shift", "Solo ▸ <b>Wrap</b> ▸ End the Shift (it advances the Shift counter on your sheet and enforces the Downtime cadence), roll a Downtime scene if you took one, then walk the Promotion and Humanity checklists."],
-    ], [["Open Solo Mode", () => navigate("solo")], ["Combat Tracker", () => navigate("combat")]], loopDiagram(SOLO_SEQUENCE)),
+    ], [["Open Solo Mode", () => navigate("solo")], ["Combat tracker", () => navigate("combat")]], loopDiagram(SOLO_SEQUENCE)),
 
     steps("Optional: the Case Board", "A house aid, not part of the Blade Runner rules — the Board tab in Solo Mode. Skip it and nothing else changes.", [
       ["What it adds", "Somewhere to pin your clues and suspects, draw the connections between them, and let the evidence tell you when the case has an answer."],
@@ -242,20 +242,20 @@ function panelTable(host) {
       ["The GM watches", "GM ▸ <b>Play</b> shows every character's Health, Resolve, and points live, with one-click damage, stress, and conditions."],
       ["Rewards", "Promotion Points come from the Game Runner for doing the job. Humanity Points land at session end for acts of compassion — always at least one for touching a key memory, a key relationship, or failing a Baseline Test."],
       ["Reference", "The Rules Library is searchable — weapons, gear, conditions, and crit tables are all in there mid-scene."],
-    ], [["Rules Library", () => navigate("rules")]]),
+    ], [["Rules", () => navigate("rules")]]),
 
     steps("Running a fight", null, [
       ["1. Open the tracker", `Add the player characters and drop in NPCs. Draw initiative once — ${D.INITIATIVE_CARDS} cards, act low to high, and that order holds for the whole fight.`],
       ["2. Take turns", "Each combatant gets one action plus one move. Attack buttons on the card roll it properly: ranged is a straight Firearms roll, close combat is opposed and rolls both sides at once."],
       ["3. Apply it", "Damage applies to the target from the result modal. Criticals roll the real injury table and land on the target's sheet."],
       ["4. End it", "End Combat clears the tracker. Wounds, criticals, and stress stay on the sheets — recovery happens in Downtime."],
-    ], [["Combat Tracker", () => navigate("combat")]]),
+    ], [["Combat tracker", () => navigate("combat")]]),
 
     steps("4 · When they run", "Chases have their own procedure, and the tracker runs it.", [
       ["Open the chase card", "It sits under the combatants on the Combat screen. Pick the environment and the starting distance."],
       ["Each round", "Both sides choose a maneuver, then reveal an obstacle — the app rolls it off the right D12 table."],
       ["Resolve", "Move the distance marker. Reaching Engaged means caught; going past Extreme means they are away."],
-    ], [["Combat Tracker", () => navigate("combat")]]),
+    ], [["Combat tracker", () => navigate("combat")]]),
 
     steps("Between sessions", null, [
       ["Downtime", "Each player takes a Downtime Shift on their sheet: Health and Resolve come back, and once-per-Shift specialties reset."],

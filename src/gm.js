@@ -403,7 +403,7 @@ export function renderGm(mount, rerender) {
         comb.combatants.push({ id: uid(), kind: "npc", npcKey: npc.key, name: npc.name, nature: npc.nature || "human", health: npc.health || 5, maxHealth: npc.health || 5, card: null });
         Combat.save(comb); showToast(`Dropped ${npc.name} into the Combat Tracker.`);
       })));
-    c.append(el("div", { class: "btn-row" }, btn("Open Combat Tracker →", () => navigate("combat"), "ghost")));
+    c.append(el("div", { class: "btn-row" }, btn("Open Combat tracker →", () => navigate("combat"), "ghost")));
     root.append(c);
 
     root.append(el("div", { class: "btn-row next-bar" }, btn("Fight over \u2014 wrap the session \u2192", () => { st.panel = "wrap"; writeGmState(st); rerender(); }, "primary")));
