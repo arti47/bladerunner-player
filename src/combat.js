@@ -128,7 +128,16 @@ export function renderCombat(mount) {
     wrap.append(strip);
     // On an enemy's turn, say who rolls for them: in solo play it is you, and
     // Next turn skips their attack. [understanding check, 2026-12-25]
-    if (actor && actor.kind === "npc") {
+    // A Broken or dead combatant can't act (data.js CONDITIONS broken_damage). [quick test 2026-12-31, F5]
+    if (actor && (actor.dead || actor.health <= 0)) {
+      // When everyone on the actor's side is down, the fight is over: say so, and offer End combat here.
+      const sideDown = ordered.filter((x) => x.kind === actor.kind).every((x) => x.dead || x.health <= 0);
+      wrap.append(el("p", { class: "fight-stage__tip fight-stage__tip--npc", "data-bot": "fight-tip" },
+        sideDown
+          ? `${actor.name} is ${actor.dead ? "dead" : "down"}, and so is everyone on that side — the fight is over.`
+          : `${actor.name} is ${actor.dead ? "dead" : "down"} and can't act — press Next turn.`,
+        sideDown ? " Press End combat below." : null));
+    } else if (actor && actor.kind === "npc") {
       const prey = ordered.find((x) => x.kind === "pc" && x.id !== actor.id) || ordered.find((x) => x.id !== actor.id);
       wrap.append(el("p", { class: "fight-stage__tip fight-stage__tip--npc", "data-bot": "fight-tip" },
         prey ? `You play ${actor.name} too. To have ${actor.name} attack ${prey.name}, tap ${prey.name} — or press Next turn if ${actor.name} holds back.`
@@ -145,9 +154,12 @@ export function renderCombat(mount) {
     list.append(combatantCard(c, c.id === activeId, commit, open, turnChanged && c.id === activeId));
   }
   wrap.append(list);
-  const npcActing = state.active && ordered.length > 1 ? ordered.find((x) => x.id === activeId && x.kind === "npc") : null;
-  if (state.active) wrap.append(el("div", { class: "next-bar" },
-    el("button", { class: "btn btn--primary", "data-bot": "combat-next", onClick: () => nextTurn(commit) },
+  const npcActing = state.active && ordered.length > 1 ? ordered.find((x) => x.id === activeId && x.kind === "npc" && !x.dead && x.health > 0) : null;
+  // When everyone on one side is down the fight is over: End combat becomes the one amber button.
+  const fightOver = state.active && ["pc", "npc"].some((k) => { const side = ordered.filter((x) => x.kind === k); return side.length && side.every((x) => x.dead || x.health <= 0); });
+  if (state.active) wrap.append(el("div", { class: "next-bar" + (fightOver ? " next-bar--split" : "") },
+    fightOver ? el("button", { class: "btn btn--primary", "data-bot": "combat-over-end", onClick: () => document.querySelector("[data-bot=combat-end]")?.click() }, "End combat — the fight is over") : null,
+    el("button", { class: fightOver ? "btn btn--ghost" : "btn btn--primary", "data-bot": "combat-next", onClick: () => nextTurn(commit) },
       // On an enemy's turn the big button says what it does to them. [understanding check]
       npcActing ? `Next turn — ${npcActing.name} holds back ›` : "Next turn ›")));
   if (turnChanged) requestAnimationFrame(() => list.querySelector(".combatant--turn")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));

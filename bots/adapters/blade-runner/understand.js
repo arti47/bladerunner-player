@@ -74,8 +74,15 @@ const screens = [
   } },
   { name: "sheet-after-downtime", open: async (u) => { await nav(u, "detective"); await byLabel(u, "Record"); await u.tap("downtime-shift"); await wait(u, 600); } },
   { name: "after-create", storage: false, open: async (u) => { await u.wait(500); await u.tap("just-play"); await u.waitFor("wizard-deal", null, 4000); await u.tap("wizard-deal"); await wait(u, 300); await u.tap("wizard-create"); await wait(u, 900); } },
-  { name: "files-case-read", open: async (u) => { await found(u, 2); await act(u, "accuse"); await u.dice(HIGH); await act(u, "test"); await clear(u); await act(u, "file"); await nav(u, "files"); await byLabel(u, "Case files"); await u.eval(() => document.querySelector("[data-bot=case-file-read] summary")?.click()); await wait(u, 400); } },
+  { name: "files-case-read", open: async (u) => { await found(u, 2); await act(u, "accuse"); await u.dice(HIGH); await act(u, "test"); await clear(u); await act(u, "file"); await act(u, "file-awards"); await nav(u, "files"); await byLabel(u, "Case files"); await u.eval(() => document.querySelector("[data-bot=case-file-read] summary")?.click()); await wait(u, 400); } },
   { name: "tools-shift-2", open: async (u) => { await inside(u); await act(u, "next-shift"); await u.eval(() => document.querySelector(".vn__kit:not(.vn__book)")?.click()); await wait(u, 500); await byLabel(u, "Case"); await wait(u, 300); } },
+  { name: "play-broken", open: async (u) => { await inside(u); await u.eval(async () => { const { Store } = await import("/src/store.js"); const c = Store.getActive(); c.state.health = 0; Store.save(c); }); await nav(u, "detective"); await nav(u, "case"); } },
+  { name: "play-awards", open: async (u) => { await found(u, 2); await act(u, "accuse"); await u.dice(HIGH); await act(u, "test"); await clear(u); await act(u, "file"); } },
+  { name: "fight-enemy-down", open: async (u) => {
+    await ui.screens.find((s) => s.name === "fight").open(u);
+    await u.eval(() => { const s = JSON.parse(localStorage.getItem("brp:combat")); const t = s.combatants.find((c) => c.kind === "npc"); t.health = 0; s.turnIndex = s.combatants.slice().sort((a, b) => a.card - b.card).findIndex((c) => c.id === t.id); localStorage.setItem("brp:combat", JSON.stringify(s)); });
+    await nav(u, "detective"); await u.tap("nav", { where: { to: "menu" } }); await wait(u, 300); await u.tap("menu-item", { where: { to: "combat" } }); await wait(u, 500);
+  } },
   { name: "dead-detective", open: async (u) => {
     await u.eval(() => { const m = JSON.parse(localStorage.getItem("brp:characters") || "{}"), id = localStorage.getItem("brp:active") || Object.keys(m)[0];
       if (m[id]) { m[id].state.dead = true; m[id].state.health = 0; localStorage.setItem("brp:characters", JSON.stringify(m)); } });
@@ -114,7 +121,7 @@ const TRUTH = {
   "play-place-done": "You've searched this place enough. Press 'Go somewhere else' (it ends the Shift) or accuse a suspect.",
   "play-accuse": "You are about to accuse a suspect. 'Put it to the test' rolls your hunch's dice: any success solves the case; a miss costs Promotion Points (the screen says how many you can lose). 'Not yet' keeps digging.",
   "play-accuse-failed": "The accusation failed: that suspect is cleared, it cost the Promotion Points the screen names, and your clues stay in the Notebook. Keep investigating here (pick an action) or go somewhere else, and accuse again later.",
-  "play-solved": "The case is solved (you earned Promotion Points). Optionally write how it ended, then press 'File it and take the next case' \u2014 it is kept in Files. 'Keep playing this one' lets you play a wrap-up scene; it is not required.",
+  "play-solved": "The case is solved (you earned Promotion Points). Optionally write how it ended, then press 'File it and take the next case'; the next card asks what the case earned you (tick the awards), then files it in Files. 'Keep playing this one' lets you play a wrap-up scene; it is not required.",
   "play-notebook": "The case notebook: your suspects and evidence. You can add a line, choose who new clues point at, or accuse someone. 'Close \u2014 back to the case' closes it.",
   "next-day-open": "You closed the app and came back later. It opens on Home with your detective and the open case: press 'Pick up case #1' to carry on where you left off.",
   "next-day-home": "Home (reached from the Menu) after coming back: your detective and the open case; press 'Pick up case #1' to carry on where you left off.",
@@ -123,6 +130,9 @@ const TRUTH = {
   "after-create": "You just made a detective from 'Just start playing' and the app went straight to the case: press 'Get me a case' to start.",
   "files-case-read": "Files, Case files: a closed case, opened with 'Read the case' — how it ended and the notes written during it. Nothing to do; Case goes back to play.",
   "tools-shift-2": "The toolbox (Case tab) with a case open on Shift 2. The amber 'Back to the story' goes back into the guided case; 'Shift 2 tools' in the card opens the Shift tab's tools. Nothing restarts.",
+  "play-broken": "Your detective is at 0 Health (Broken) and can't act or roll. Choose 'Get First Aid' (someone else's Medical Aid, on the detective's sheet) or 'Rest a Shift alone' (+1 Health).",
+  "play-awards": "The case is solved. Tick anything on the lists that happened during the case (Humanity, Promotion gained or lost) — or nothing — then press the button to add them and file the case.",
+  "fight-enemy-down": "The Street Thug, the only enemy, is down (0 Health): the fight is over. Press 'End combat' (or Next turn to keep going).",
   "dead-detective": "Your detective has died. That detective can't play any more: make a new Blade Runner (or switch to another one).",
 };
 

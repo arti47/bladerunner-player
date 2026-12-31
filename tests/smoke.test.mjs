@@ -1175,6 +1175,8 @@ test("guided play runs a whole case with one question at a time", async (t) => {
 
   // Closing files the case and offers the next one.
   await page.getByRole("button", { name: /File it and take the next case/ }).click();
+  await page.waitForTimeout(300);
+  await page.locator("[data-bot=play-choice][data-bot-act=file-awards]").click();
   await page.waitForTimeout(400);
   const filed = await page.evaluate(() => JSON.parse(localStorage.getItem("brp:cases")).files);
   assert.equal(filed.length, 1);
@@ -5402,6 +5404,83 @@ test("understanding fixes: Next turn applies damage, enemy turn says you play th
   await p.click("[data-bot=wizard-create]"); await p.waitForTimeout(600);
   assert.match(p.url(), /#solo/, "creating from Just start playing lands on the case");
   assert.ok(await p.locator("[data-bot=play-card]").count(), "…on the guided card");
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
+
+// Quick test 2026-12-31: the five Major findings.
+test("quick-test fixes: Broken stops guided rolls, the play bar fits with a case open, awards before filing, filed notes keep their start, a downed enemy can't act", async (t) => {
+  if (unavailable) return t.skip(unavailable);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 820 } });
+  const p = await ctx.newPage();
+  await p.route("**", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+  const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(`${base}/index.html#home`, { waitUntil: "load" });
+  const seed = (solo, health) => p.evaluate(async ([solo, health]) => {
+    localStorage.clear(); localStorage.setItem("brp:settings", JSON.stringify({ theme: "dark", solo: true }));
+    const { Store } = await import("/src/store.js"); const { normalizeCharacter } = await import("/src/derived.js");
+    const c = normalizeCharacter({ name: "Elon Amancio", nature: "human", archetype: "enforcer", years: "rookie" });
+    if (health != null) c.state.health = health;
+    const s = Store.save(c); Store.setActiveId(s.id);
+    if (solo) { solo.caseOpen = { ...solo.caseOpen, charId: s.id, openStats: { pp: s.state.promotionPoints, humanity: s.state.humanityPoints, spent: { pp: 0, humanity: 0 } } }; localStorage.setItem("brp:solo", JSON.stringify(solo)); }
+    return s.id;
+  }, [solo, health]);
+  const go = async (h) => { await p.goto(`${base}/index.html?${Math.random()}#${h}`, { waitUntil: "load" }); await p.waitForTimeout(450); };
+  const open = { no: 1, title: "Low Tide", assignment: "Robbery", opened: Date.now() };
+  const solo = (play, extra = {}) => ({ panel: "play", caseOpen: open, shiftNo: 1, timerDie: "D12/D6", play: { caseNo: 1, suspects: [{ id: "s1", name: "Ana Bell", detail: "x", die: "D6", clues: 0 }], clues: [], ...play }, ...extra });
+
+  // F1: at 0 Health the case offers no searches or pushes — First Aid or a Shift alone.
+  await seed(solo({ stage: "here", location: "Bar", found: 0 }), 0); await go("solo");
+  assert.equal(await p.locator("[data-bot=play-card]").getAttribute("data-bot-broken"), "1", "the Broken card shows");
+  assert.equal(await p.locator("[data-bot=play-choice][data-bot-act^=skill-]").count(), 0, "no searches at 0 Health");
+  assert.ok(await p.locator("[data-bot=play-choice][data-bot-act=broken-aid]").count(), "First Aid is offered");
+  await p.click("[data-bot=play-choice][data-bot-act=broken-rest]"); await p.waitForTimeout(400);
+  const after = await p.evaluate(async () => { const { Store } = await import("/src/store.js"); return { hp: Store.getActive().state.health, shift: JSON.parse(localStorage.getItem("brp:solo")).shiftNo }; });
+  assert.deepEqual(after, { hp: 1, shift: 2 }, "a Shift alone heals 1 Health and moves the case a Shift");
+
+  // F2: with a case open (Notebook button in the bar) every item stays on screen.
+  for (const w of [320, 360, 390, 430, 600]) {
+    await p.setViewportSize({ width: w, height: 820 });
+    await seed(solo({ stage: "here", location: "Bar", found: 0 })); await go("solo");
+    const right = await p.evaluate(() => Math.max(...[...document.querySelector(".vn__bar").children].map((e) => e.getBoundingClientRect().right)));
+    assert.ok(right <= w, `the play bar fits at ${w}px (last item ends at ${right})`);
+    assert.ok(await p.locator(".vn__kit:not(.vn__book)").isVisible(), `Tools is visible at ${w}px`);
+  }
+  await p.setViewportSize({ width: 390, height: 820 });
+
+  // F3: filing passes through the awards card, and the file records what was ticked.
+  await seed(solo({ stage: "solved", verdict: { culprit: "Ana Bell", title: "It was Ana Bell", prose: "The evidence holds.", outcome: "It held up." } })); await go("solo");
+  await p.click("[data-bot=play-choice][data-bot-act=file]"); await p.waitForTimeout(400);
+  assert.equal(await p.locator("[data-bot=play-card]").getAttribute("data-bot-stage"), "awards", "the awards card comes before the file");
+  assert.ok(await p.locator("[data-bot=play-choice][data-bot-act=file-awards]").isVisible(), "the file button is on screen with the lists folded");
+  await p.locator(".play__awards > summary").first().click(); await p.waitForTimeout(150);
+  await p.locator(".play__award input").first().check(); await p.waitForTimeout(300);
+  await p.click("[data-bot=play-choice][data-bot-act=file-awards]"); await p.waitForTimeout(400);
+  const filed = await p.evaluate(async () => { const { Store } = await import("/src/store.js"); return { file: JSON.parse(localStorage.getItem("brp:cases")).files[0], hum: Store.getActive().state.humanityPoints }; });
+  assert.equal(filed.file.humanity, 1, "the file records the Humanity ticked");
+  assert.equal(filed.hum, 1, "the sheet got it too");
+
+  // F4: a long case keeps its briefing at the start of the filed notes.
+  const long = "=== CASE BRIEFING — test ===\n• Assignment: Robbery at the docks\n" + "x ".repeat(6000) + "\n✎ the last line";
+  await seed(solo({ stage: "solved", verdict: { culprit: "Ana Bell", title: "It was Ana Bell", prose: "x", outcome: "It held up." } }, { scratchpad: long })); await go("solo");
+  await p.click("[data-bot=play-choice][data-bot-act=file]"); await p.waitForTimeout(300);
+  await p.click("[data-bot=play-choice][data-bot-act=file-awards]"); await p.waitForTimeout(400);
+  const notes = await p.evaluate(() => JSON.parse(localStorage.getItem("brp:cases")).files[0].notes);
+  assert.match(notes, /^=== CASE BRIEFING/, "the briefing is kept");
+  assert.match(notes, /Assignment: Robbery at the docks/);
+  assert.match(notes, /the last line$/, "and the end");
+  assert.match(notes, /\n…\n/, "the cut is marked");
+
+  // F5: a downed enemy's turn says it can't act.
+  const id = await seed(null);
+  await p.evaluate((id) => localStorage.setItem("brp:combat", JSON.stringify({ active: true, round: 1, turnIndex: 0, combatants: [
+    { id: "b", kind: "npc", npcKey: "street_thug", name: "Street Thug", nature: "human", health: 0, maxHealth: 5, card: 1 },
+    { id: "a", kind: "pc", charId: id, name: "Elon Amancio", nature: "human", health: 6, maxHealth: 6, card: 2 }] })), id);
+  await go("combat");
+  assert.match(await p.locator("[data-bot=fight-tip]").innerText(), /Street Thug is down, and so is everyone on that side — the fight is over/);
+  assert.match(await p.locator(".next-bar .btn--primary").innerText(), /End combat/, "End combat is the amber button once the fight is over");
+  assert.doesNotMatch(await p.locator("[data-bot=combat-next]").innerText(), /holds back/);
+  assert.match(await p.locator("[data-bot=combat-next]").getAttribute("class"), /btn--ghost/, "Next turn steps back");
   assert.deepEqual(errs, []);
   await ctx.close();
 });

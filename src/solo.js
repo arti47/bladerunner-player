@@ -32,6 +32,8 @@ import { Chase } from "./chase.js";
 import { Settings } from "./settings.js";
 import { timerLadder, stamp, avatar, sceneArt, emptyScene, countdownDial, stepDial, shiftClock } from "./art.js";
 
+// How much of a case's notes its file keeps: the first NOTES_HEAD characters and the rest from the end.
+const NOTES_KEEP = 8000, NOTES_HEAD = 2000;
 const CASES_KEY = "brp:cases";   // closed case files — deliberately NOT solo state,
                                  // so starting a fresh case cannot wipe your record
 const LOG_CAP = 50;
@@ -391,7 +393,9 @@ export function renderSolo(mount, rerender) {
     // Keep what was written during the case with its file, so Files can read it
     // back: everything since the previous case was closed. [understanding check]
     { const pad = String(st.scratchpad || ""), m = [...pad.matchAll(/^=== CASE #\d+ CLOSED.*$/gm)].pop();
-      file.notes = (m ? pad.slice(m.index + m[0].length) : pad).trim().slice(-4000); }
+      // Keep the start (the briefing) and the end when it is long; mark the cut. [quick test 2026-12-31, F4]
+      const all = (m ? pad.slice(m.index + m[0].length) : pad).trim();
+      file.notes = all.length <= NOTES_KEEP ? all : `${all.slice(0, NOTES_HEAD)}\n…\n${all.slice(-(NOTES_KEEP - NOTES_HEAD))}`; }
     Cases.add(file);
     st.scratchpad = appendToNotes(st.scratchpad, caseSummary(file));
     st.caseOpen = null;

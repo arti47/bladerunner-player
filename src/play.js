@@ -18,7 +18,7 @@ import { el, rollDie, successesFor, outcomeSummary } from "./core.js";
 import { showToast, promptModal, sectionTitle, termify, hint, typeText, modal, explainTerm } from "./ui.js";
 import { lookupRange, rollColumn, skill as findSkill } from "./rules.js";
 import { Store, RollLog } from "./store.js";
-import { maxHealth, maxResolve } from "./derived.js";
+import { maxHealth, maxResolve, isBrokenByDamage } from "./derived.js";
 import { rollClue, rollSuspect, personDetail, Board, addBox, connect, byId, isFull } from "./board.js";
 import { skillPool, pushPoolPublic, poolIsPushable, dieNode } from "./roller.js";
 import * as H from "../data-house.js";
@@ -92,7 +92,7 @@ export function renderPlayPanel(root, ctx) {
   // A picture, a title, a line or two, and big choices (radical redesign): the
   // screen is the scene. title: where you are. prose: what just happened.
   // choices: what you can do. art: the picture above the card.
-  function ask({ eyebrow, title, prose, choices, footer, art, tip, typewriter, dice, write, bot }) {
+  function ask({ eyebrow, title, prose, choices, footer, art, tip, typewriter, dice, write, bot, extra }) {
     root.append(bar());
     if (art) root.append(el("figure", { class: "vn__art" }, ...[].concat(art)));
     const h = sectionTitle(title);
@@ -120,6 +120,7 @@ export function renderPlayPanel(root, ctx) {
     // A meaning-table idea rolled on this card (house aid, §3.19).
     if (p.idea && p.idea.stage === (p.stage || "plan"))
       c.append(el("p", { class: "play__idea" }, el("span", { class: "tag tag--sm play__idea-tag" }, "House aid"), ` ${p.idea.label}: `, el("strong", {}, p.idea.text)));
+    if (extra) c.append(extra);
     if (tip) c.append(tip);
     // The journal lives ON the card: what you make of this moment, in your words,
     // is kept with the find itself (notes, board, notebook). Optional; a draft
@@ -290,7 +291,29 @@ export function renderPlayPanel(root, ctx) {
 
   // ---- the loop ------------------------------------------------------------
   const stage = p.stage || "plan";
-  ({ plan, travel, here, result, accuse, solved, briefed }[stage] || plan)();
+  // Broken (Damage): no actions or skill rolls (data.js CONDITIONS broken_damage). The sheet
+  // refuses the roll; the guided case must too. [quick test 2026-12-31, F1]
+  if (isBrokenByDamage(ch) && (stage === "plan" || stage === "here")) { broken(); return; }
+  ({ plan, travel, here, result, accuse, solved, briefed, awards }[stage] || plan)();
+
+  // At 0 Health: nothing to search or push — someone else's First Aid, or a Shift alone.
+  function broken() {
+    ask({
+      eyebrow: "Broken",
+      title: `${ch.name} is down`,
+      bot: { broken: 1 },
+      art: bigScene("clinic", ch.name),
+      prose: [`At 0 Health you can't act or roll. Someone else must roll Medical Aid for you — a partner, or someone you meet (the app rolls for them); each success heals 1 Health, and if it fails you stay down. Or rest a Shift alone and get back ${D.RECOVERY.brokenAloneHealPerShift} Health. Above 0 you can act again.`],
+      choices: [
+        ["♥ Get First Aid — someone rolls Medical Aid for you", () => {
+          try { const k = "brp:sheet", v = JSON.parse(localStorage.getItem(k) || "{}"); v.page = "record"; localStorage.setItem(k, JSON.stringify(v)); } catch {}
+          showToast("Press First Aid under Rest & Recovery.");
+          navigate("sheet");
+        }, null, null, "broken-aid"],
+        [`🛌 Rest a Shift alone (+${D.RECOVERY.brokenAloneHealPerShift} Health)`, () => { nextShift(); }, null, null, "broken-rest"],
+      ],
+    });
+  }
 
   // Where do you go? Three real places, or pick your own.
   function plan() {
@@ -407,7 +430,7 @@ export function renderPlayPanel(root, ctx) {
               showToast(`Discovery Check banked — ${n} waiting on the Case Board.`);
               set({ earned: true });
             }, "sm ghost", null, "bank-check"] : null,
-        !r.ok && r.canPush ? ["😤 Push yourself — try again harder", pushIt, "primary", null, "push"] : null,
+        !r.ok && r.canPush && !isBrokenByDamage(ch) ? ["😤 Push yourself — try again harder", pushIt, "primary", null, "push"] : null,
         !r.ok ? ["Let it go", () => set({ stage: "here", pending: null,
           lastNarration: "That line of enquiry came to nothing. Try something else, or somewhere else." }), null, null, "let-go"] : null,
       ],
@@ -454,8 +477,57 @@ export function renderPlayPanel(root, ctx) {
         "It's solved. Play a wrap-up scene if you like (Keep playing this one), or File it now."],
       write: { label: "How did it go down? (optional)", placeholder: "The last scene, in a line or two…" },
       choices: [
-        ["✔ File it and take the next case", async () => { const v = takeDraft(); if (v) say(`✎ ${v}`); await closeCase({ culprit: p.verdict?.culprit, outcome: v || p.verdict?.outcome }); set(blank()); }, "primary", null, "file"],
+        // Awards come before the file, so the file records what the case paid. [quick test 2026-12-31, F3]
+        ["✔ File it and take the next case", () => { const v = takeDraft(); if (v) say(`✎ ${v}`); set({ stage: "awards", filedOutcome: v || p.verdict?.outcome || null }); }, "primary", null, "file"],
         ["Keep playing this one", () => set({ stage: "here" }), "sm ghost", null, "keep-playing"],
+      ],
+    });
+  }
+
+  // What the case earned: the same award ticks as Tools ▸ Wrap (st.humanityChecks / promoGainChecks /
+  // promoLoseChecks — one owner, §10.13), applied before the case is filed.
+  // `var`, not `let`: the stage dispatch above runs before this line (a `let` would be in its dead zone).
+  var openList = null; // eslint-disable-line no-var
+  function awards() {
+    st.humanityChecks ||= {}; st.promoGainChecks ||= {}; st.promoLoseChecks ||= {};
+    const ticked = (m) => Object.values(m).filter(Boolean).length;
+    const list = (title, items, map, open) => {
+      const d = el("details", { class: "play__awards", open: ticked(map) || openList === title ? "" : null },
+        el("summary", {}, `${title} (${ticked(map)}/${items.length})`));
+      d.addEventListener("toggle", () => { if (d.open) openList = title; });
+      items.forEach((txt, i) => {
+        const id = `aw-${title.replace(/\W+/g, "")}-${i}`;
+        const box = el("input", { type: "checkbox", id, checked: map[i] ? "" : null, onChange: (e) => { map[i] = e.target.checked; save(); rerender(); } });
+        d.append(el("label", { class: "play__award", for: id }, box, " ", txt));
+      });
+      return d;
+    };
+    const hum = ticked(st.humanityChecks), gain = ticked(st.promoGainChecks), lose = ticked(st.promoLoseChecks), pp = gain - lose;
+    const fileIt = async (apply) => {
+      if (apply && (hum || pp)) {
+        const got = applyPoints(ch, { pp, humanity: hum });
+        const real = [got.humanity ? `+${got.humanity} Humanity` : null, got.pp ? `${got.pp > 0 ? "+" : ""}${got.pp} Promotion` : null].filter(Boolean).join(" and ") || "nothing (floored at 0)";
+        pinNote(`[Awards] ${ch.name}: ${real}`);
+        st.humanityChecks = {}; st.promoGainChecks = {}; st.promoLoseChecks = {};
+      }
+      await closeCase({ culprit: p.verdict?.culprit, outcome: p.filedOutcome || p.verdict?.outcome });
+      set(blank());
+    };
+    ask({
+      eyebrow: "Case closed",
+      title: "What did this case earn you?",
+      bot: { humanity: hum, ppGain: gain, ppLose: lose },
+      art: bigScene("solved", p.verdict?.culprit || ""),
+      // Lists start folded so the file button is on screen; nothing ticked is fine.
+      prose: ["Open a list and tick what happened during the case — or nothing. The points go on your sheet and into the case file."],
+      extra: el("div", { class: "play__award-lists" },
+        list("Humanity", S.HUMANITY_CHECKLIST, st.humanityChecks, true),
+        list("Promotion gained", S.PROMOTION_GAIN, st.promoGainChecks, false),
+        list("Promotion lost", S.PROMOTION_LOSE, st.promoLoseChecks, false),
+        el("p", { class: "muted small" }, `Ticked: Humanity +${hum} · Promotion ${pp >= 0 ? "+" : ""}${pp}.`)),
+      choices: [
+        [hum || pp ? "✔ Add these and file the case" : "✔ File the case", () => fileIt(true), "primary", null, "file-awards"],
+        ["Back", () => set({ stage: "solved" }), "sm ghost", null, "awards-back"],
       ],
     });
   }

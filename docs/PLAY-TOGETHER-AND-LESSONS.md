@@ -359,10 +359,10 @@ Found by the game-tester quick test, 2026-12-31 (`docs/TEST-REPORT-2026-12-31.md
 
 | # | Problem | Solution | Status |
 |---|---|---|---|
-| 1 | End states stop play: a detective at 0 Health could still search, roll and push in the guided case; a Broken enemy was told to attack | — | ⏳ |
-| 2 | Keep the action where the hand is: the Tools button fell off the play bar at 390 px once a Notebook button was added | — | ⏳ |
-| 3 | Owed things stay visible: filing a case skipped the Humanity award; "Baseline Test due" showed only in the toolbox | — | ⏳ |
-| 4 | Don't lose the user's work: a filed case kept only the last 4,000 characters of its notes; a Notebook line was lost on reload | — | ⏳ |
+| 1 | End states stop play: a detective at 0 Health could still search, roll and push in the guided case; a Broken enemy was told to attack | A Broken card (First Aid or a Shift alone) in place of the searches; a downed side's turn says it can't act, and End combat becomes the main button when a side is all down | ✅ brp-v97 |
+| 2 | Keep the action where the hand is: the Tools button fell off the play bar at 390 px once a Notebook button was added | The compact bar runs to 719 px; the meters give way to their numbers; the Notebook is an icon | ✅ brp-v97 |
+| 3 | Owed things stay visible: filing a case skipped the Humanity award; "Baseline Test due" showed only in the toolbox | An awards card before filing (✅ brp-v97); the Baseline reminder in play is still open | ⏳ (part) |
+| 4 | Don't lose the user's work: a filed case kept only the last 4,000 characters of its notes; a Notebook line was lost on reload | The file keeps the start and the end, cut marked (✅ brp-v97); the Notebook draft is still open | ⏳ (part) |
 | 5 | Help with a blank box: the arrival box had no idea button | — | ⏳ |
 | 6 | Don't spend a limited resource for nothing: resting at full spent a Shift with no warning | — | ⏳ |
 | 7 | One name per thing: Menu "Rules" / "Settings" / "How to play" vs screens "Rules Library" / "Settings & About" / "How to Play" | — | ⏳ |

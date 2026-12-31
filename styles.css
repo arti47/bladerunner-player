@@ -2252,6 +2252,7 @@ body:has(.panel--play) .fab { display: none; }
 @media (hover: none) { .fight-token__aim { opacity: .8; } }
 .fight-stage__tip { margin: 0 0 var(--sp-2); }
 .fight-stage__tip--npc { color: var(--text); font-weight: 600; border-left: 3px solid var(--cyan); padding-left: var(--sp-2); }
+.fight-stage__end { margin-left: var(--sp-2); vertical-align: middle; }
 /* A filed case read back (understanding check, 2026-12-25) */
 .files__read { margin-top: var(--sp-2); }
 .files__read > summary { list-style: none; display: inline-flex; }
@@ -2277,7 +2278,7 @@ body:has(.panel--play) .fab { display: none; }
 .vn__book + .vn__kit { margin-left: 0; }
 .vn__count { font-family: var(--font-mono); font-size: var(--fs-2xs); min-width: 18px; height: 18px; display: inline-grid; place-items: center;
   border-radius: var(--r-pill); background: var(--amber); color: var(--bg); padding: 0 4px; }
-@media (max-width: 419px) { .vn__book-text { display: none; } .vn__book { padding: 4px 10px; } }
+@media (max-width: 719px) { .vn__book-text { display: none; } .vn__book { padding: 4px 10px; } }
 .play__write { display: grid; gap: var(--sp-1); margin: var(--sp-3) 0 var(--sp-2); }
 .play__write-label { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-sm); color: var(--cyan); display: inline-flex; align-items: center; gap: 6px; }
 .play__write-label .i { width: 16px; height: 16px; }
@@ -2329,7 +2330,7 @@ body:has(.panel--play) .fab { display: none; }
 /* A narrow phone: the play bar keeps every item on screen — Tools shows its icon, the Shift
    reads "S12", the pills drop their icons; the hidden words stay readable to a screen reader. */
 .vn__pill-abbr { display: none; }
-@media (max-width: 400px) {
+@media (max-width: 719px) {
   .vn__bar { gap: 2px; padding-left: var(--sp-3); padding-right: var(--sp-3); }
   .vn__who { min-width: 2.75em; max-width: 18%; }
   .vn__pill--health, .vn__pill--resolve { padding-left: 2px; padding-right: 2px; }
@@ -2342,5 +2343,20 @@ body:has(.panel--play) .fab { display: none; }
 }
 @media (max-width: 340px) {
   .vn__bar { gap: 1px; padding-left: var(--sp-2); padding-right: var(--sp-2); }
-  .vn__who { min-width: 2.5em; max-width: 14%; }
+  .vn__who { min-width: 2em; max-width: 12%; }
 }
+/* With a case open the Notebook button joins the bar: it pushed Tools off the edge from 420 px
+   down (quick test 2026-12-31, F2). Below 420 px the Health/Resolve meters give way to their
+   numbers, and the Notebook is an icon button whose count sits on its corner. */
+@media (max-width: 719px) {
+  .vn__meter { display: none; }
+  .vn__book { padding: 0; min-width: 44px; min-height: 44px; justify-content: center; }
+  .vn__book .vn__count { position: absolute; top: 2px; right: 0; min-width: 16px; height: 16px; }
+}
+
+/* ▶ Play's awards card before filing (quick test 2026-12-31, F3) */
+.play__award-lists { display: grid; gap: var(--sp-2); margin: var(--sp-2) 0; }
+.play__awards > summary { font-family: var(--font-display); font-weight: 600; color: var(--cyan); min-height: var(--tap); display: flex; align-items: center; }
+.play__award { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-1) 0; min-height: var(--tap); font-size: var(--fs-sm); color: var(--text); }
+.play__award input { margin-top: 3px; flex: none; }
+.next-bar--split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--sp-2); }

@@ -137,6 +137,8 @@ async function playBeat(ctx, bot) {
 
   if (!opts.length) { await ctx.find("stall", `The "${stage}" card offers nothing to do`, card.text.slice(0, 120), bot); return; }
 
+  // At 0 Health the case shows a Broken card (no rolls): rest a Shift alone.
+  if (card.broken === "1") { await tap("broken-rest"); return; }
   if (has("get-case")) { await tap("get-case"); return; }
   if (stage === "briefed") {
     if (ctx.rng.chance(0.15)) { await tap("other-case"); return; }
@@ -220,10 +222,13 @@ async function playBeat(ctx, bot) {
   if (stage === "solved") {
     await maybeWrite(ctx, bot, "it ended in the rain, the way they do");
     await tap("file");
+    // Filing passes through the awards card (2026-12-31): file it as it stands.
+    if ((await ctx.screen.read("play-card"))?.stage === "awards") await tap("file-awards");
     ctx.mem.stats = ctx.mem.stats || {}; ctx.mem.stats.solved = (ctx.mem.stats.solved || 0) + 1;
     story(`${bot.mem.heroName || bot.name} files the case.`);
     return;
   }
+  if (stage === "awards") { await tap("file-awards"); return; }
   await ctx.find("note", `Unknown guided-play stage "${stage}"`, "", bot);
 }
 
