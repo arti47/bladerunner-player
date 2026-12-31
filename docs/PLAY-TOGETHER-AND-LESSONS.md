@@ -353,6 +353,24 @@ Status: ✅ fixed (version) · ⏳ open.
 
 ---
 
+### Blade Runner player (2026-12)
+
+Found by the game-tester quick test, 2026-12-31 (`docs/TEST-REPORT-2026-12-31.md`). Status: ✅ fixed (version) · ⏳ open.
+
+| # | Problem | Solution | Status |
+|---|---|---|---|
+| 1 | End states stop play: a detective at 0 Health could still search, roll and push in the guided case; a Broken enemy was told to attack | — | ⏳ |
+| 2 | Keep the action where the hand is: the Tools button fell off the play bar at 390 px once a Notebook button was added | — | ⏳ |
+| 3 | Owed things stay visible: filing a case skipped the Humanity award; "Baseline Test due" showed only in the toolbox | — | ⏳ |
+| 4 | Don't lose the user's work: a filed case kept only the last 4,000 characters of its notes; a Notebook line was lost on reload | — | ⏳ |
+| 5 | Help with a blank box: the arrival box had no idea button | — | ⏳ |
+| 6 | Don't spend a limited resource for nothing: resting at full spent a Shift with no warning | — | ⏳ |
+| 7 | One name per thing: Menu "Rules" / "Settings" / "How to play" vs screens "Rules Library" / "Settings & About" / "How to Play" | — | ⏳ |
+| 8 | Say what a number is: the play bar's "S 1 · D6" is unexplained at a glance (tap explains it) | — | ⏳ |
+| 9 | Ask the level, then check it later: Rookie/Veteran is never asked again | — | ⏳ |
+| 10 | Real phone before release: no real-phone checklist | — | ⏳ |
+| 11 | New pattern candidate — *say where a result goes*: a new clue counted against the newest person met, and the find card didn't say so | — | ⏳ |
+
 ### How the problems were found (method worth reusing)
 1. **Coach a real person through one whole game**, one step per message, from a fresh start. Their own words ("huh?", "very strange…") point at the problems. Write each one down at once.
 2. **Run a written checklist** (`docs/game-app-testing-guide.md`) across every screen at 390 px and 320 px, in light and dark.

@@ -604,5 +604,39 @@
    "out-of-thumb": 6,
    "choice-overload": 17
   }
+ },
+ {
+  "at": "2026-12-31T03:12:53.313Z",
+  "ease": 92,
+  "fails": 25,
+  "warns": 185,
+  "ease:newbie": 93,
+  "ease:impatient": 95,
+  "ease:rules-veteran": 94,
+  "ease:large-text": 86,
+  "taps:first-case": 14,
+  "taps:sheet-roll": 7,
+  "taps:write-line": 14,
+  "taps:look-up": 2,
+  "taps:fight": 15,
+  "taps:rest": 5,
+  "taps:theme": 3,
+  "byPersona": {
+   "newbie": 93,
+   "impatient": 95,
+   "rules-veteran": 94,
+   "large-text": 86
+  },
+  "kinds": {
+   "a11y": 37,
+   "small-target": 49,
+   "no-primary": 58,
+   "jargon": 23,
+   "out-of-thumb": 6,
+   "choice-overload": 11,
+   "dead-end": 5,
+   "overflow": 20,
+   "no-undo": 1
+  }
  }
 ]
