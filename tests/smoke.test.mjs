@@ -1116,8 +1116,11 @@ test("guided play runs a whole case with one question at a time", async (t) => {
   assert.ok(opts.some((o) => /Somewhere else/.test(o)));
   await page.locator(".play__choices .btn").first().click();
   await page.waitForTimeout(300);
-  assert.deepEqual(await choices(), ["Go in"], "arriving is one press");
-  await page.getByRole("button", { name: "Go in" }).click();
+  // Arriving is one press — or, when the Countdown fired on the way, the event's
+  // choices, whose first is still "…go in" (understanding fixes, 2026-12-25).
+  const arrive = await choices();
+  assert.ok(arrive.length === 1 ? arrive[0] === "Go in" : /go in$/i.test(arrive[0]), `arriving is one press: ${arrive}`);
+  await page.locator("[data-bot=play-choice][data-bot-act=go-in]").click();
   await page.waitForTimeout(300);
 
   // At the location: four concrete things a detective does.

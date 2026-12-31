@@ -21,7 +21,7 @@
     "bots:understand": "play-bots understand"
   },
   "devDependencies": {
-    "play-bots": "github:arti47/play-bots#v1.8.0",
+    "play-bots": "github:arti47/play-bots#v1.9.0",
     "playwright-core": "^1.44.0"
   }
 }

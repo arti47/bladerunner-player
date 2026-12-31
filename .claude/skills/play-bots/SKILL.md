@@ -1,6 +1,6 @@
 ---
 name: play-bots
-description: How this project's play bots work (play-bots 1.8.0, adapter bots/adapters/blade-runner) — running them, reading the report, porting or extending the adapter, the AI playtester, the UX bots (is the app easy to use?), and updating play-bots. Use when the user asks about the bots, bot tests, play testing, a bot report, UX / usability / "people get stuck", or a change that touches controls the bots use.
+description: How this project's play bots work (play-bots 1.9.0, adapter bots/adapters/blade-runner) — running them, reading the report, porting or extending the adapter, the AI playtester, the UX bots (is the app easy to use?), and updating play-bots. Use when the user asks about the bots, bot tests, play testing, a bot report, UX / usability / "people get stuck", or a change that touches controls the bots use.
 ---
 
 # Play bots in this project
@@ -21,6 +21,9 @@ description: How this project's play bots work (play-bots 1.8.0, adapter bots/ad
 - **Tags:** the bots only tap and read `data-bot="…"` attributes. Keep them when redesigning; add
   one when adding a control the bots need; extend `flows.js` when a new play path appears.
 - **Porting / extending:** follow `node_modules/play-bots/README.md` ("Porting to another game").
+- **Game tester:** say "quick test" or "full test" — the `game-tester` skill runs the checks in order, writes
+  `docs/TEST-REPORT-<date>.md` and never fixes code; `game-tester-checker` rejects unsupported findings. Its memory is
+  `.claude/game-tester/`; the shared `docs/PLAY-TOGETHER-AND-LESSONS.md` (coached-game prompt + lessons) gets this app's lessons.
 - **AI playtester:** the `solo-rpg-playtester` agent plays a session through `npx play-bots drive`.
 - **UX bots:** `npm run bots:ux` (quick personas) · `npm run bots:ux:all` — personas play the
   adapter's `ux.tasks` by visible label and flag dead ends, a result with only ✕, no clear next
