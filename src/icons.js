@@ -24,6 +24,8 @@ const S = {
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
   scale: '<path d="M12 4v16M7.5 20h9M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/>',
+  // A running figure — the chase choice on a Countdown event (2026-12-31).
+  run: '<circle cx="15" cy="4.5" r="1.8"/><path d="M13.5 8l-3.5 3 2.5 3-1.5 6M10 11l-4 1M13.5 8l2.5 4 4 1M12.5 14l4 2 1 4"/>',
   bed: '<path d="M3 18V6M3 14h18v4M21 14v-1.5a3 3 0 0 0-3-3h-7V14"/><circle cx="7" cy="11" r="1.8"/>',
   warn: '<path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/>',
   examine: '<circle cx="9.5" cy="9.5" r="5.5"/><path d="M13.5 13.5L20 20"/><path d="M7 9.5h5M9.5 7v5"/>',

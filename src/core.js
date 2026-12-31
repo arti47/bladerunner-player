@@ -20,7 +20,7 @@ export const ICON_GLYPHS = {
   "🎲": "dice", "⚄": "dice", "✕": "close", "⚡": "bolt", "✍": "pen", "✎": "pen",
   "★": "star", "✦": "sparkle", "📌": "pin", "▶": "play", "⚔": "attack", "🔗": "link",
   "↻": "reroll", "⟲": "reset", "↺": "undo", "☠": "skull", "🔍": "search", "✔": "check",
-  "✓": "check", "⚖": "scale", "🛌": "bed", "⚠": "warn", "🔬": "examine", "💬": "talk",
+  "✓": "check", "⚖": "scale", "🛌": "bed", "🏃": "run", "⚠": "warn", "🔬": "examine", "💬": "talk",
   "📞": "call", "📍": "place", "🎯": "target", "🚕": "cab", "😤": "push", "⏱": "timer",
   "🛡": "shield", "🛒": "cart", "🕵": "person", "📋": "clipboard", "📖": "book",
   "♥": "heart", "◈": "resolve", "▲": "up", "▼": "down", "←": "back", "→": "next",

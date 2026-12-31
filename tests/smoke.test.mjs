@@ -5336,6 +5336,10 @@ test("understanding fixes: Next turn applies damage, enemy turn says you play th
   await seed({ panel: "play", caseOpen: open, shiftNo: 1, play: { caseNo: 1, stage: "travel", location: "Ruined Bar", event: { name: "Threat", examples: "Ambushed." }, suspects: [], clues: [] } });
   await go("solo");
   for (const a of ["event-fight", "event-chase", "go-in"]) assert.ok(await p.locator(`[data-bot=play-choice][data-bot-act=${a}]`).count(), `event choice ${a}`);
+  // The chase choice draws the app's own icon, never a colour emoji (2026-12-31).
+  const chase = p.locator("[data-bot=play-choice][data-bot-act=event-chase]");
+  assert.ok(await chase.locator(".i--run").count(), "the chase choice carries the run icon");
+  assert.doesNotMatch(await chase.innerText(), /🏃/, "no colour emoji on the chase choice");
   await p.locator("[data-bot=play-choice][data-bot-act=event-fight]").click(); await p.waitForTimeout(700);
   assert.match(p.url(), /#combat/, "Fight it out opens the tracker");
   assert.ok(await p.locator(".modal [data-bot=npc-pick]").count(), "…on the adversary picker");
